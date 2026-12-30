@@ -10,6 +10,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { updateProfile } from 'firebase/auth';
 import { db, auth, storage } from '../services/firebase';
 import { useStore } from '../store';
+import { captureUserSession } from '../security/sessionGuard';
 
 export interface UserProfile {
     uid: string;
@@ -58,7 +59,9 @@ export const useProfile = () => {
 
     // Carica il profilo da Firebase
     const loadProfile = useCallback(async () => {
-        if (!auth.currentUser) {
+        const session = captureUserSession();
+        if (!session.isCurrent() || !session.uid) {
+            setProfile(null);
             setLoading(false);
             return;
         }
@@ -67,7 +70,8 @@ export const useProfile = () => {
             setLoading(true);
             setError(null);
 
-            const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
+            const userDoc = await getDoc(doc(db, 'users', session.uid));
+            if (!session.isCurrent()) return;
 
             if (userDoc.exists()) {
                 const data = userDoc.data() as UserProfile;
@@ -76,24 +80,25 @@ export const useProfile = () => {
                 setError('Profilo non trovato');
             }
         } catch (err) {
+            if (!session.isCurrent()) return;
             console.error('Errore caricamento profilo:', err);
             setError('Impossibile caricare il profilo');
         } finally {
-            setLoading(false);
+            if (session.isCurrent()) setLoading(false);
         }
     }, []);
 
     // Aggiorna il profilo
     const updateProfileData = useCallback(async (updates: ProfileUpdateData) => {
-        if (!auth.currentUser) {
-            throw new Error('Utente non autenticato');
-        }
+        const session = captureUserSession();
+        const firebaseUser = auth.currentUser;
+        if (!firebaseUser || !session.isCurrent()) throw new Error('Utente non autenticato');
 
         try {
             setUpdating(true);
             setError(null);
 
-            const userRef = doc(db, 'users', auth.currentUser.uid);
+            const userRef = doc(db, 'users', firebaseUser.uid);
 
             // Serializza i dati (solo primitivi: string, number, boolean)
             const serializedUpdates: Record<string, any> = {};
@@ -127,15 +132,18 @@ export const useProfile = () => {
                 updatedAt: serverTimestamp(),
             });
 
-            // Aggiorna Firebase Auth se necessario
-            if (fullName && auth.currentUser) {
-                await updateProfile(auth.currentUser, {
+            // Aggiorna solo l'account per cui l'operazione è iniziata.
+            session.assertCurrent();
+            if (fullName) {
+                await updateProfile(firebaseUser, {
                     displayName: fullName,
                 });
             }
 
+            session.assertCurrent();
             // Ricarica il profilo
             await loadProfile();
+            session.assertCurrent();
 
             // Aggiorna lo store con dati serializzati
             if (storeUser) {
@@ -148,18 +156,18 @@ export const useProfile = () => {
             return true;
         } catch (err) {
             console.error('Errore aggiornamento profilo:', err);
-            setError('Impossibile aggiornare il profilo');
+            if (session.isCurrent()) setError('Impossibile aggiornare il profilo');
             throw err;
         } finally {
-            setUpdating(false);
+            if (session.isCurrent()) setUpdating(false);
         }
     }, [profile, storeUser, setUser, loadProfile]);
 
     // Upload foto profilo
     const uploadProfilePhoto = useCallback(async (uri: string): Promise<string> => {
-        if (!auth.currentUser) {
-            throw new Error('Utente non autenticato');
-        }
+        const session = captureUserSession();
+        const firebaseUser = auth.currentUser;
+        if (!firebaseUser || !session.isCurrent()) throw new Error('Utente non autenticato');
 
         try {
             setUploadingPhoto(true);
@@ -168,13 +176,16 @@ export const useProfile = () => {
             // Converti URI in Blob
             const response = await fetch(uri);
             const blob = await response.blob();
+            session.assertCurrent();
 
             // Upload su Firebase Storage
-            const filename = `profile_${auth.currentUser.uid}_${Date.now()}.jpg`;
+            const filename = `profile_${firebaseUser.uid}_${Date.now()}.jpg`;
             const storageRef = ref(storage, `profile_photos/${filename}`);
 
             await uploadBytes(storageRef, blob);
+            session.assertCurrent();
             const downloadURL = await getDownloadURL(storageRef);
+            session.assertCurrent();
 
             // Aggiorna il profilo con la nuova URL
             await updateProfileData({ photoURL: downloadURL });
@@ -182,10 +193,10 @@ export const useProfile = () => {
             return downloadURL;
         } catch (err) {
             console.error('Errore upload foto:', err);
-            setError('Impossibile caricare la foto');
+            if (session.isCurrent()) setError('Impossibile caricare la foto');
             throw err;
         } finally {
-            setUploadingPhoto(false);
+            if (session.isCurrent()) setUploadingPhoto(false);
         }
     }, [updateProfileData]);
 

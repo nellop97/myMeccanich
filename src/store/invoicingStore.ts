@@ -1,4 +1,5 @@
 // src/store/invoicingStore.ts - Store Fatturazione con integrazione Firestore
+import { scopeStore } from '../security/sessionGuard';
 import create from 'zustand';
 import { 
   collection, 
@@ -237,7 +238,9 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   
   // === METODI PER FATTURE ===
   fetchInvoices: async (workshopId, year) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent(workshopId)) return;
+    commit({ isLoading: true, error: null });
     try {
       const currentYear = year || new Date().getFullYear();
       const startDate = `${currentYear}-01-01`;
@@ -258,10 +261,10 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         ...doc.data()
       })) as Invoice[];
       
-      set({ invoices, isLoading: false });
+      commit({ invoices, isLoading: false });
     } catch (error: any) {
       console.error('Errore recupero fatture:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nel recupero delle fatture',
         isLoading: false 
       });
@@ -269,7 +272,9 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   addInvoice: async (invoice) => {
-    set({ isLoading: true, error: null });
+    const { session, commit, read } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const ownerId = getCurrentUserId();
       const invoiceData = removeUndefined({
@@ -281,7 +286,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       
       // Fattura e contatore si scrivono insieme: se la scrittura fallisce il numero non va perso
       const docRef = doc(collection(db, 'invoices'));
-      const invoiceNumber = await get().generateNextInvoiceNumber((transaction, number) => {
+      const invoiceNumber = await read().generateNextInvoiceNumber((transaction, number) => {
         transaction.set(docRef, {
           ...invoiceData,
           number,
@@ -299,7 +304,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         updatedAt: new Date().toISOString()
       };
       
-      set(state => ({
+      commit(state => ({
         invoices: [newInvoice, ...state.invoices],
         isLoading: false
       }));
@@ -307,7 +312,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       return docRef.id;
     } catch (error: any) {
       console.error('Errore creazione fattura:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nella creazione della fattura',
         isLoading: false 
       });
@@ -316,14 +321,16 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   updateInvoice: async (invoiceId, updates) => {
-    set({ isLoading: true, error: null });
+    const { session, commit, read } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const invoiceRef = doc(db, 'invoices', invoiceId);
       
       // Ricalcola i totali se gli items sono stati aggiornati
       let finalUpdates = { ...updates };
       if (updates.items) {
-        const totals = get().calculateInvoiceTotals(updates.items);
+        const totals = read().calculateInvoiceTotals(updates.items);
         finalUpdates = { ...finalUpdates, ...totals };
       }
       
@@ -332,7 +339,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         updatedAt: serverTimestamp()
       });
       
-      set(state => ({
+      commit(state => ({
         invoices: state.invoices.map(inv =>
           inv.id === invoiceId ? { ...inv, ...finalUpdates } : inv
         ),
@@ -340,7 +347,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore aggiornamento fattura:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiornamento della fattura',
         isLoading: false 
       });
@@ -349,7 +356,9 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   deleteInvoice: async (invoiceId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       // Non eliminiamo fisicamente, ma marchiamo come cancellata
       const invoiceRef = doc(db, 'invoices', invoiceId);
@@ -358,7 +367,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         updatedAt: serverTimestamp()
       });
       
-      set(state => ({
+      commit(state => ({
         invoices: state.invoices.map(inv =>
           inv.id === invoiceId ? { ...inv, status: 'cancelled' } : inv
         ),
@@ -366,7 +375,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore eliminazione fattura:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'eliminazione della fattura',
         isLoading: false 
       });
@@ -375,6 +384,8 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   subscribeToInvoices: (workshopId) => {
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent(workshopId)) return;
     const currentYear = new Date().getFullYear();
     const startDate = `${currentYear}-01-01`;
     
@@ -393,22 +404,24 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
           ...doc.data()
         })) as Invoice[];
         
-        set({ invoices, error: null });
+        commit({ invoices, error: null });
       },
       (error) => {
         console.error('Errore subscription fatture:', error);
-        set({ error: error.message });
+        commit({ error: error.message });
       }
     );
     
-    set(state => ({
+    commit(state => ({
       unsubscribers: [...state.unsubscribers, unsubscribe]
     }));
   },
   
   // === METODI PER CLIENTI ===
   fetchCustomers: async (workshopId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent(workshopId)) return;
+    commit({ isLoading: true, error: null });
     try {
       const customersQuery = query(
         collection(db, 'customers'),
@@ -422,10 +435,10 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         ...doc.data()
       })) as Customer[];
       
-      set({ customers, isLoading: false });
+      commit({ customers, isLoading: false });
     } catch (error: any) {
       console.error('Errore recupero clienti:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nel recupero dei clienti',
         isLoading: false 
       });
@@ -433,7 +446,9 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   addCustomer: async (customer) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const ownerId = getCurrentUserId();
       const customerData = removeUndefined({
@@ -456,7 +471,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         updatedAt: new Date().toISOString()
       };
       
-      set(state => ({
+      commit(state => ({
         customers: [...state.customers, newCustomer],
         isLoading: false
       }));
@@ -464,7 +479,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       return docRef.id;
     } catch (error: any) {
       console.error('Errore aggiunta cliente:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiunta del cliente',
         isLoading: false 
       });
@@ -473,7 +488,9 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   updateCustomer: async (customerId, updates) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const customerRef = doc(db, 'customers', customerId);
       await updateDoc(customerRef, {
@@ -481,7 +498,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         updatedAt: serverTimestamp()
       });
       
-      set(state => ({
+      commit(state => ({
         customers: state.customers.map(cust =>
           cust.id === customerId ? { ...cust, ...updates } : cust
         ),
@@ -489,7 +506,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore aggiornamento cliente:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiornamento del cliente',
         isLoading: false 
       });
@@ -498,17 +515,19 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   deleteCustomer: async (customerId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       await deleteDoc(doc(db, 'customers', customerId));
       
-      set(state => ({
+      commit(state => ({
         customers: state.customers.filter(cust => cust.id !== customerId),
         isLoading: false
       }));
     } catch (error: any) {
       console.error('Errore eliminazione cliente:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'eliminazione del cliente',
         isLoading: false 
       });
@@ -517,6 +536,8 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   subscribeToCustomers: (workshopId) => {
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent(workshopId)) return;
     const customersQuery = query(
       collection(db, 'customers'),
       where('workshopId', '==', workshopId),
@@ -530,22 +551,24 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
           ...doc.data()
         })) as Customer[];
         
-        set({ customers, error: null });
+        commit({ customers, error: null });
       },
       (error) => {
         console.error('Errore subscription clienti:', error);
-        set({ error: error.message });
+        commit({ error: error.message });
       }
     );
     
-    set(state => ({
+    commit(state => ({
       unsubscribers: [...state.unsubscribers, unsubscribe]
     }));
   },
   
   // === METODI PER TEMPLATE ===
   fetchTemplates: async (workshopId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent(workshopId)) return;
+    commit({ isLoading: true, error: null });
     try {
       const templatesQuery = query(
         collection(db, 'invoice_templates'),
@@ -559,10 +582,10 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         ...doc.data()
       })) as InvoiceTemplate[];
       
-      set({ templates, isLoading: false });
+      commit({ templates, isLoading: false });
     } catch (error: any) {
       console.error('Errore recupero template:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nel recupero dei template',
         isLoading: false 
       });
@@ -570,7 +593,9 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   addTemplate: async (template) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const docRef = await addDoc(collection(db, 'invoice_templates'), {
         ...template,
@@ -585,7 +610,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         updatedAt: new Date().toISOString()
       };
       
-      set(state => ({
+      commit(state => ({
         templates: [...state.templates, newTemplate],
         isLoading: false
       }));
@@ -593,7 +618,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       return docRef.id;
     } catch (error: any) {
       console.error('Errore aggiunta template:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiunta del template',
         isLoading: false 
       });
@@ -602,7 +627,9 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   updateTemplate: async (templateId, updates) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const templateRef = doc(db, 'invoice_templates', templateId);
       await updateDoc(templateRef, {
@@ -610,7 +637,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
         updatedAt: serverTimestamp()
       });
       
-      set(state => ({
+      commit(state => ({
         templates: state.templates.map(tmpl =>
           tmpl.id === templateId ? { ...tmpl, ...updates } : tmpl
         ),
@@ -618,7 +645,7 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore aggiornamento template:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiornamento del template',
         isLoading: false 
       });
@@ -627,17 +654,19 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   deleteTemplate: async (templateId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       await deleteDoc(doc(db, 'invoice_templates', templateId));
       
-      set(state => ({
+      commit(state => ({
         templates: state.templates.filter(tmpl => tmpl.id !== templateId),
         isLoading: false
       }));
     } catch (error: any) {
       console.error('Errore eliminazione template:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'eliminazione del template',
         isLoading: false 
       });
@@ -689,17 +718,21 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   generateNextInvoiceNumber: async (onNumberReserved) => {
+    const { session } = scopeStore(set, get);
+    session.assertCurrent();
     const ownerId = getCurrentUserId();
     const year = new Date().getFullYear();
     const settingsRef = doc(db, 'workshop_settings', ownerId);
     
     return runTransaction(db, async (transaction) => {
       const settingsSnap = await transaction.get(settingsRef);
+      session.assertCurrent();
       const storedNumber = settingsSnap.data()?.invoiceCounters?.[year];
       const lastNumber = typeof storedNumber === 'number'
         ? storedNumber
         : await findHighestInvoiceNumber(ownerId, year);
       
+      session.assertCurrent();
       const nextNumber = lastNumber + 1;
       const paddedNumber = nextNumber.toString().padStart(5, '0');
       const invoiceNumber = `FAT-${year}-${paddedNumber}`;
@@ -713,11 +746,13 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   },
   
   updateInvoiceStatus: async (invoiceId, status, paidDate) => {
+    const { session, read } = scopeStore(set, get);
+    session.assertCurrent();
     const updates: Partial<Invoice> = { status };
     if (status === 'paid' && paidDate) {
       updates.paidDate = paidDate;
     }
-    return get().updateInvoice(invoiceId, updates);
+    return read().updateInvoice(invoiceId, updates);
   },
   
   // === STATISTICHE ===
@@ -774,6 +809,8 @@ export const useInvoicingStore = create<InvoicingStore>((set, get) => ({
   
   // === SETUP E CLEANUP ===
   setWorkshopId: (workshopId) => {
+    const { session } = scopeStore(set, get);
+    if (!session.isCurrent(workshopId)) return;
     set({ currentWorkshopId: workshopId });
   },
   

@@ -3,6 +3,8 @@ import create from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { auth } from '../services/firebase';
+import { deviceSettingsOnly } from '../security/sessionEpoch';
 
 // Storage adapter che usa localStorage per web e AsyncStorage per mobile
 const getStorageAdapter = () => {
@@ -36,6 +38,11 @@ export interface User {
     workshopName?: string;
     workshopAddress?: string;
     vatNumber?: string;
+    mechanicLicense?: string;
+    loginProvider?: string;
+    rating?: number;
+    reviewsCount?: number;
+    verified?: boolean;
 }
 
 export interface UserPreferences {
@@ -143,7 +150,8 @@ export const useStore = create<StoreState>()(
 
             // === GESTIONE UTENTE ===
             setUser: (user) => {
-                console.log('📱 Store: Setting user:', user?.email);
+                // Non accettare risultati di Login/Profile appartenenti a un altro UID.
+                if (user && auth.currentUser?.uid !== user.id) return;
                 set({
                     user,
                     error: null
@@ -152,7 +160,7 @@ export const useStore = create<StoreState>()(
 
             updateUser: (updates) => {
                 const currentUser = get().user;
-                if (currentUser) {
+                if (currentUser && auth.currentUser?.uid === currentUser.id) {
                     set({
                         user: { ...currentUser, ...updates },
                         error: null
@@ -238,55 +246,28 @@ export const useStore = create<StoreState>()(
             name: 'auto-manager-storage',
             storage: getStorageAdapter(),
 
-            // Persisti dati essenziali INCLUSO user per mantenere la sessione
+            // Le sessioni restano responsabilità di Firebase Auth. Conserviamo
+            // soltanto le impostazioni del dispositivo, mai i dati del profilo.
             partialize: (state) => ({
-                user: state.user, // ✅ PERSISTIAMO user per mantenere sessione
                 darkMode: state.darkMode,
                 preferences: state.preferences,
                 appSettings: state.appSettings,
-                // NON persistere isLoading, error (stati temporanei)
             }),
 
-            // Gestione migrazione versioni
-            version: 3, // Incrementata a 3 per includere user
-            migrate: (persistedState: any, version: number) => {
-                console.log(`🔄 Migrating storage from version ${version} to 3`);
+            version: 4,
+            // Rimuove lo user dalle copie persistite nelle versioni precedenti.
+            migrate: (persistedState) => deviceSettingsOnly(persistedState, {
+                darkMode: false,
+                preferences: defaultPreferences,
+                appSettings: defaultAppSettings,
+            }),
+            // Non reidratare mai l'utente, anche se un salvataggio preesistente
+            // è stato creato prima della migrazione o ha campi inattesi.
+            merge: (persistedState, currentState) => ({
+                ...currentState,
+                ...deviceSettingsOnly(persistedState, currentState),
+            }),
 
-                if (version < 2) {
-                    // Migrazione dalla versione 1 alla 2
-                    const { user, ...rest } = persistedState;
-                    return {
-                        ...rest,
-                        preferences: { ...defaultPreferences, ...persistedState.preferences },
-                        appSettings: { ...defaultAppSettings, ...persistedState.appSettings },
-                    };
-                }
-
-                if (version < 3) {
-                    // Migrazione dalla versione 2 alla 3 - mantieni user se esiste
-                    return {
-                        ...persistedState,
-                        user: persistedState.user || null,
-                    };
-                }
-
-                return persistedState;
-            },
-
-            // Logging per debug
-            onRehydrateStorage: () => {
-                console.log('💾 Hydrating storage...');
-                return (state, error) => {
-                    if (error) {
-                        console.error('❌ Hydration error:', error);
-                    } else {
-                        console.log('✅ Storage hydrated successfully', {
-                            hasUser: !!state?.user,
-                            userEmail: state?.user?.email,
-                        });
-                    }
-                };
-            },
         }
     )
 );

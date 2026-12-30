@@ -1,4 +1,5 @@
 // src/screens/RegisterScreen.tsx - VERSIONE RESPONSIVE WEB/MOBILE
+import { captureAuthenticatedSession, refreshAuthUser } from '../hooks/useAuth';
 import React, { useState, useEffect } from 'react';
 import {
     View,
@@ -37,9 +38,6 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 // Analytics
 import { logRegistration } from '../utils/analytics';
 
-// Store
-import { useStore } from '../store';
-
 type UserType = 'owner' | 'mechanic';
 
 interface FormData {
@@ -56,7 +54,6 @@ interface FormData {
 
 const RegisterScreen = () => {
     const navigation = useNavigation();
-    const { setUser } = useStore();
     const { width } = useWindowDimensions();
 
     // Determina se è desktop/tablet (breakpoint)
@@ -189,6 +186,7 @@ const RegisterScreen = () => {
             );
 
             const userId = userCredential.user.uid;
+            const session = captureAuthenticatedSession(userId);
             console.log('✅ Utente creato su Firebase Auth:', userId);
 
             // 2. Determina tipo per Firestore
@@ -223,34 +221,14 @@ const RegisterScreen = () => {
 
             // 5. Salva su Firestore
             await setDoc(doc(db, 'users', userId), userData);
+            if (!session.isCurrent()) return;
             console.log('✅ Dati salvati su Firestore');
 
             // 6. Analytics
             logRegistration(userType === 'mechanic' ? 'mechanic' : 'user');
 
-            // 7. Aggiorna Store
-            setUser({
-                id: userId,
-                name: userData.name,
-                email: userData.email,
-                firstName: userData.firstName,
-                lastName: userData.lastName,
-                isLoggedIn: true,
-                isMechanic: userType === 'mechanic',
-                userType: firestoreUserType,
-                role: userType ?? undefined,
-                phoneNumber: userData.phone || undefined,
-                emailVerified: false,
-                profileComplete: true,
-                ...(userType === 'mechanic' && {
-                    workshopName: userData.workshopName,
-                    workshopAddress: userData.address,
-                    vatNumber: userData.vatNumber,
-                    rating: 0,
-                    reviewsCount: 0,
-                    verified: false,
-                }),
-            });
+            // 7. Rilegge il profilo appena creato tramite la sorgente condivisa.
+            await refreshAuthUser();
 
             // 8. Successo
             Alert.alert(

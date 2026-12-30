@@ -27,6 +27,7 @@ import {
   deleteObject 
 } from 'firebase/storage';
 import { db, storage } from './firebase';
+import { captureUserSession } from '../security/sessionGuard';
 import { Vehicle, VehicleImage, PrivacySettings } from '../types/database.types';
 
 export class VehicleService {
@@ -35,7 +36,16 @@ export class VehicleService {
   private cacheTimeout = 5 * 60 * 1000; // 5 minuti
   private cache = new Map<string, { data: Vehicle; timestamp: number }>();
 
+  private subscriptions = new Set<Unsubscribe>();
+
   private constructor() {}
+
+  // Chiamato dal confine di sessione prima di caricare l'account successivo.
+  clearCache() {
+    this.cache.clear();
+    this.subscriptions.forEach(unsubscribe => unsubscribe());
+    this.subscriptions.clear();
+  }
 
   static getInstance(): VehicleService {
     if (!VehicleService.instance) {
@@ -46,10 +56,13 @@ export class VehicleService {
 
   // Ottieni veicolo per ID con cache
   async getVehicle(vehicleId: string, forceRefresh = false): Promise<Vehicle | null> {
+    const session = captureUserSession();
+    session.assertCurrent();
+    const cacheKey = `${session.uid}:${vehicleId}`;
     try {
       // Controlla cache
       if (!forceRefresh) {
-        const cached = this.cache.get(vehicleId);
+        const cached = this.cache.get(cacheKey);
         if (cached && Date.now() - cached.timestamp < this.cacheTimeout) {
           return cached.data;
         }
@@ -57,6 +70,7 @@ export class VehicleService {
 
       const docRef = doc(db, this.vehiclesCollection, vehicleId);
       const docSnap = await getDoc(docRef);
+      session.assertCurrent();
 
       if (!docSnap.exists()) {
         return null;
@@ -68,7 +82,7 @@ export class VehicleService {
       } as Vehicle;
 
       // Aggiorna cache
-      this.cache.set(vehicleId, { 
+      this.cache.set(cacheKey, { 
         data: vehicle, 
         timestamp: Date.now() 
       });
@@ -82,6 +96,8 @@ export class VehicleService {
 
   // Ottieni tutti i veicoli dell'utente
   async getUserVehicles(userId: string): Promise<Vehicle[]> {
+    const session = captureUserSession();
+    session.assertCurrent(userId);
     try {
       const q = query(
         collection(db, this.vehiclesCollection),
@@ -89,6 +105,7 @@ export class VehicleService {
       );
 
       const querySnapshot = await getDocs(q);
+      session.assertCurrent();
       const toTime = (value: any) => value?.toMillis?.() ?? 0;
       // Ordinamento sul dispositivo: così la lista non dipende da un indice composito
       const vehicles = querySnapshot.docs
@@ -116,6 +133,8 @@ export class VehicleService {
 
   // Crea nuovo veicolo
   async createVehicle(vehicleData: Omit<Vehicle, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+    const session = captureUserSession();
+    session.assertCurrent();
     try {
       const docRef = doc(collection(db, this.vehiclesCollection));
       
@@ -129,6 +148,7 @@ export class VehicleService {
       };
 
       await setDoc(docRef, vehicle);
+      session.assertCurrent();
       return docRef.id;
     } catch (error) {
       console.error('Error creating vehicle:', error);
@@ -138,6 +158,8 @@ export class VehicleService {
 
   // Aggiorna veicolo
   async updateVehicle(vehicleId: string, updates: Partial<Vehicle>): Promise<void> {
+    const session = captureUserSession();
+    session.assertCurrent();
     try {
       const docRef = doc(db, this.vehiclesCollection, vehicleId);
       
@@ -147,7 +169,8 @@ export class VehicleService {
       });
 
       // Invalida cache
-      this.cache.delete(vehicleId);
+      session.assertCurrent();
+      this.cache.delete(`${session.uid}:${vehicleId}`);
     } catch (error) {
       console.error('Error updating vehicle:', error);
       throw error;
@@ -173,15 +196,20 @@ export class VehicleService {
     imageUri: string, 
     isMain = false
   ): Promise<VehicleImage> {
+    const session = captureUserSession();
+    session.assertCurrent();
     try {
       const response = await fetch(imageUri);
       const blob = await response.blob();
+      session.assertCurrent();
       
       const imageId = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
       const storageRef = ref(storage, `vehicles/${vehicleId}/${imageId}`);
       
       await uploadBytes(storageRef, blob);
+      session.assertCurrent();
       const url = await getDownloadURL(storageRef);
+      session.assertCurrent();
       
       const image: VehicleImage = {
         id: imageId,
@@ -192,6 +220,7 @@ export class VehicleService {
 
       // Aggiorna veicolo con nuova immagine
       const vehicle = await this.getVehicle(vehicleId);
+      session.assertCurrent();
       if (vehicle) {
         const images = [...(vehicle.images || []), image];
         await this.updateVehicle(vehicleId, {
@@ -212,22 +241,26 @@ export class VehicleService {
     vehicleId: string, 
     callback: (vehicle: Vehicle | null) => void
   ): Unsubscribe {
+    const session = captureUserSession();
+    if (!session.isCurrent()) return () => {};
     const docRef = doc(db, this.vehiclesCollection, vehicleId);
-    
-    return onSnapshot(docRef, (doc) => {
+    const cacheKey = `${session.uid}:${vehicleId}`;
+
+    const unsubscribe = onSnapshot(docRef, (doc) => {
+      if (!session.isCurrent()) return;
       if (doc.exists()) {
         const vehicle = { id: doc.id, ...doc.data() } as Vehicle;
+        this.cache.set(cacheKey, { data: vehicle, timestamp: Date.now() });
         callback(vehicle);
-        
-        // Aggiorna cache
-        this.cache.set(vehicleId, { 
-          data: vehicle, 
-          timestamp: Date.now() 
-        });
       } else {
+        this.cache.delete(cacheKey);
         callback(null);
       }
     });
+    this.subscriptions.add(unsubscribe);
+    return () => {
+      if (this.subscriptions.delete(unsubscribe)) unsubscribe();
+    };
   }
 
   // Privacy settings di default

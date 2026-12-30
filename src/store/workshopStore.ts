@@ -1,6 +1,7 @@
 // src/store/workshopStore.ts
 // Store per gestione officina - FIXED serverTimestamp in arrays
 
+import { scopeStore } from '../security/sessionGuard';
 import { create } from 'zustand';
 import {
     collection,
@@ -150,7 +151,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
 
     // Fetch Cars
     fetchCars: async (workshopId: string) => {
-        set({ isLoading: true, error: null });
+        const { session, commit } = scopeStore(set, get);
+        if (!session.isCurrent(workshopId)) return;
+        commit({ isLoading: true, error: null });
         try {
             const carsRef = collection(db, 'workshopCars');
             const q = query(
@@ -166,16 +169,18 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 ...doc.data()
             })) as WorkshopCar[];
 
-            set({ cars, isLoading: false });
+            commit({ cars, isLoading: false });
         } catch (error: any) {
             console.error('Error fetching cars:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
         }
     },
 
     // Add Car
     addCar: async (workshopId: string, carData: Omit<WorkshopCar, 'id' | 'createdAt' | 'updatedAt'>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent(workshopId);
+        commit({ isLoading: true, error: null });
         try {
             const carsRef = collection(db, 'workshopCars');
             const docRef = await addDoc(carsRef, {
@@ -186,19 +191,21 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchCars(workshopId);
-            set({ isLoading: false });
+            await read().fetchCars(workshopId);
+            commit({ isLoading: false });
             return docRef.id;
         } catch (error: any) {
             console.error('Error adding car:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Update Car
     updateCar: async (carId: string, updates: Partial<WorkshopCar>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             await updateDoc(carRef, {
@@ -207,22 +214,25 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
             });
 
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
             if (carDoc.exists()) {
                 const workshopId = carDoc.data().workshopId;
-                await get().fetchCars(workshopId);
+                await read().fetchCars(workshopId);
             }
 
-            set({ isLoading: false });
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error updating car:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Delete Car (soft delete)
     deleteCar: async (carId: string) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             await updateDoc(carRef, {
@@ -231,22 +241,25 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
             });
 
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
             if (carDoc.exists()) {
                 const workshopId = carDoc.data().workshopId;
-                await get().fetchCars(workshopId);
+                await read().fetchCars(workshopId);
             }
 
-            set({ isLoading: false });
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error deleting car:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Fetch Appointments
     fetchAppointments: async (workshopId: string) => {
-        set({ isLoading: true, error: null });
+        const { session, commit } = scopeStore(set, get);
+        if (!session.isCurrent(workshopId)) return;
+        commit({ isLoading: true, error: null });
         try {
             const appointmentsRef = collection(db, 'appointments');
             const q = query(
@@ -262,16 +275,18 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 ...doc.data()
             })) as Appointment[];
 
-            set({ appointments, isLoading: false });
+            commit({ appointments, isLoading: false });
         } catch (error: any) {
             console.error('Error fetching appointments:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
         }
     },
 
     // Add Appointment
     addAppointment: async (workshopId: string, appointmentData: Omit<Appointment, 'id' | 'createdAt' | 'updatedAt'>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent(workshopId);
+        commit({ isLoading: true, error: null });
         try {
             const appointmentsRef = collection(db, 'appointments');
             const docRef = await addDoc(appointmentsRef, {
@@ -281,19 +296,21 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchAppointments(workshopId);
-            set({ isLoading: false });
+            await read().fetchAppointments(workshopId);
+            commit({ isLoading: false });
             return docRef.id;
         } catch (error: any) {
             console.error('Error adding appointment:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Update Appointment
     updateAppointment: async (appointmentId: string, updates: Partial<Appointment>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const appointmentRef = doc(db, 'appointments', appointmentId);
             await updateDoc(appointmentRef, {
@@ -302,25 +319,29 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
             });
 
             const appointmentDoc = await getDoc(appointmentRef);
+            session.assertCurrent();
             if (appointmentDoc.exists()) {
                 const workshopId = appointmentDoc.data().workshopId;
-                await get().fetchAppointments(workshopId);
+                await read().fetchAppointments(workshopId);
             }
 
-            set({ isLoading: false });
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error updating appointment:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Delete Appointment
     deleteAppointment: async (appointmentId: string) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const appointmentRef = doc(db, 'appointments', appointmentId);
             const appointmentDoc = await getDoc(appointmentRef);
+            session.assertCurrent();
 
             if (appointmentDoc.exists()) {
                 const workshopId = appointmentDoc.data().workshopId;
@@ -330,23 +351,26 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                     updatedAt: serverTimestamp()
                 });
 
-                await get().fetchAppointments(workshopId);
+                await read().fetchAppointments(workshopId);
             }
 
-            set({ isLoading: false });
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error deleting appointment:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // ⚠️ FIXED: Add Repair - usa ISO string invece di serverTimestamp negli array
     addRepair: async (carId: string, repairData: Omit<Repair, 'id' | 'createdAt' | 'updatedAt'>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
 
             if (!carDoc.exists()) {
                 throw new Error('Car not found');
@@ -369,21 +393,24 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchCars(car.workshopId);
-            set({ isLoading: false });
+            await read().fetchCars(car.workshopId);
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error adding repair:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // ⚠️ FIXED: Update Repair - usa ISO string per updatedAt
     updateRepair: async (carId: string, repairId: string, updates: Partial<Repair>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
 
             if (!carDoc.exists()) {
                 throw new Error('Car not found');
@@ -403,21 +430,24 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchCars(car.workshopId);
-            set({ isLoading: false });
+            await read().fetchCars(car.workshopId);
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error updating repair:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Delete Repair
     deleteRepair: async (carId: string, repairId: string) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
 
             if (!carDoc.exists()) {
                 throw new Error('Car not found');
@@ -431,21 +461,24 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchCars(car.workshopId);
-            set({ isLoading: false });
+            await read().fetchCars(car.workshopId);
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error deleting repair:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Add Part to Repair
     addPartToRepair: async (carId: string, repairId: string, part: Omit<RepairPart, 'id'>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
 
             if (!carDoc.exists()) {
                 throw new Error('Car not found');
@@ -475,21 +508,24 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchCars(car.workshopId);
-            set({ isLoading: false });
+            await read().fetchCars(car.workshopId);
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error adding part:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Update Repair Part
     updateRepairPart: async (carId: string, repairId: string, partId: string, updates: Partial<RepairPart>) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
 
             if (!carDoc.exists()) {
                 throw new Error('Car not found');
@@ -516,21 +552,24 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchCars(car.workshopId);
-            set({ isLoading: false });
+            await read().fetchCars(car.workshopId);
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error updating part:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },
 
     // Delete Repair Part
     deleteRepairPart: async (carId: string, repairId: string, partId: string) => {
-        set({ isLoading: true, error: null });
+        const { session, commit, read } = scopeStore(set, get);
+        session.assertCurrent();
+        commit({ isLoading: true, error: null });
         try {
             const carRef = doc(db, 'workshopCars', carId);
             const carDoc = await getDoc(carRef);
+            session.assertCurrent();
 
             if (!carDoc.exists()) {
                 throw new Error('Car not found');
@@ -555,11 +594,11 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
                 updatedAt: serverTimestamp()
             });
 
-            await get().fetchCars(car.workshopId);
-            set({ isLoading: false });
+            await read().fetchCars(car.workshopId);
+            commit({ isLoading: false });
         } catch (error: any) {
             console.error('Error deleting part:', error);
-            set({ error: error.message, isLoading: false });
+            commit({ error: error.message, isLoading: false });
             throw error;
         }
     },

@@ -1,4 +1,5 @@
 // src/store/useCarsStore.ts - Store Auto con integrazione Firestore SISTEMATO
+import { scopeStore } from '../security/sessionGuard';
 import create from 'zustand';
 import { 
   collection, 
@@ -184,7 +185,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   
   // === METODI PER VEICOLI ===
   fetchUserVehicles: async (userId: string) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent(userId)) return;
+    commit({ isLoading: true, error: null });
     try {
       const vehiclesQuery = query(
         collection(db, 'vehicles'),
@@ -199,10 +202,10 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         ...doc.data()
       })) as Vehicle[];
       
-      set({ vehicles, isLoading: false });
+      commit({ vehicles, isLoading: false });
     } catch (error: any) {
       console.error('Errore recupero veicoli:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nel recupero dei veicoli',
         isLoading: false 
       });
@@ -210,7 +213,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   addVehicle: async (vehicle) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const docRef = await addDoc(collection(db, 'vehicles'), {
         ...vehicle,
@@ -227,7 +232,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         updatedAt: new Date().toISOString()
       };
       
-      set(state => ({
+      commit(state => ({
         vehicles: [newVehicle, ...state.vehicles],
         isLoading: false
       }));
@@ -235,7 +240,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       return docRef.id;
     } catch (error: any) {
       console.error('Errore aggiunta veicolo:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiunta del veicolo',
         isLoading: false 
       });
@@ -244,7 +249,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   updateVehicle: async (vehicleId, updates) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const vehicleRef = doc(db, 'vehicles', vehicleId);
       await updateDoc(vehicleRef, {
@@ -253,7 +260,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       });
       
       // Aggiorna lo stato locale
-      set(state => ({
+      commit(state => ({
         vehicles: state.vehicles.map(v => 
           v.id === vehicleId ? { ...v, ...updates } : v
         ),
@@ -261,7 +268,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore aggiornamento veicolo:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiornamento del veicolo',
         isLoading: false 
       });
@@ -270,7 +277,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   deleteVehicle: async (vehicleId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       // Soft delete - marca come inattivo invece di eliminare
       const vehicleRef = doc(db, 'vehicles', vehicleId);
@@ -280,13 +289,13 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       });
       
       // Rimuovi dallo stato locale
-      set(state => ({
+      commit(state => ({
         vehicles: state.vehicles.filter(v => v.id !== vehicleId),
         isLoading: false
       }));
     } catch (error: any) {
       console.error('Errore eliminazione veicolo:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'eliminazione del veicolo',
         isLoading: false 
       });
@@ -295,8 +304,10 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   subscribeToVehicles: (userId: string) => {
+    const { session, commit, read } = scopeStore(set, get);
+    if (!session.isCurrent(userId)) return;
     // Cancella listener precedenti
-    get().cleanup();
+    read().cleanup();
     
     const vehiclesQuery = query(
       collection(db, 'vehicles'),
@@ -312,22 +323,24 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
           ...doc.data()
         })) as Vehicle[];
         
-        set({ vehicles, error: null });
+        commit({ vehicles, error: null });
       },
       (error) => {
         console.error('Errore subscription veicoli:', error);
-        set({ error: error.message });
+        commit({ error: error.message });
       }
     );
     
-    set(state => ({
+    commit(state => ({
       unsubscribers: [...state.unsubscribers, unsubscribe]
     }));
   },
   
   // === METODI PER MANUTENZIONI ===
   fetchMaintenanceRecords: async (vehicleId: string) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent()) return;
+    commit({ isLoading: true, error: null });
     try {
       const maintenanceQuery = query(
         collection(db, 'maintenance_records'),
@@ -341,10 +354,10 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         ...doc.data()
       })) as MaintenanceRecord[];
       
-      set({ maintenanceRecords: records, isLoading: false });
+      commit({ maintenanceRecords: records, isLoading: false });
     } catch (error: any) {
       console.error('Errore recupero manutenzioni:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nel recupero delle manutenzioni',
         isLoading: false 
       });
@@ -352,7 +365,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   addMaintenanceRecord: async (record) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const docRef = await addDoc(collection(db, 'maintenance_records'), {
         ...record,
@@ -367,7 +382,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         updatedAt: new Date().toISOString()
       };
       
-      set(state => ({
+      commit(state => ({
         maintenanceRecords: [newRecord, ...state.maintenanceRecords],
         isLoading: false
       }));
@@ -375,7 +390,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       return docRef.id;
     } catch (error: any) {
       console.error('Errore aggiunta manutenzione:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiunta della manutenzione',
         isLoading: false 
       });
@@ -384,7 +399,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   updateMaintenanceRecord: async (recordId, updates) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const recordRef = doc(db, 'maintenance_records', recordId);
       await updateDoc(recordRef, {
@@ -392,7 +409,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         updatedAt: serverTimestamp()
       });
       
-      set(state => ({
+      commit(state => ({
         maintenanceRecords: state.maintenanceRecords.map(r => 
           r.id === recordId ? { ...r, ...updates } : r
         ),
@@ -400,7 +417,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore aggiornamento manutenzione:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiornamento della manutenzione',
         isLoading: false 
       });
@@ -409,17 +426,19 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   deleteMaintenanceRecord: async (recordId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       await deleteDoc(doc(db, 'maintenance_records', recordId));
       
-      set(state => ({
+      commit(state => ({
         maintenanceRecords: state.maintenanceRecords.filter(r => r.id !== recordId),
         isLoading: false
       }));
     } catch (error: any) {
       console.error('Errore eliminazione manutenzione:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'eliminazione della manutenzione',
         isLoading: false 
       });
@@ -429,7 +448,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   
   // === METODI PER CARBURANTE ===
   fetchFuelRecords: async (vehicleId: string) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent()) return;
+    commit({ isLoading: true, error: null });
     try {
       const fuelQuery = query(
         collection(db, 'fuel_records'),
@@ -443,10 +464,10 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         ...doc.data()
       })) as FuelRecord[];
       
-      set({ fuelRecords: records, isLoading: false });
+      commit({ fuelRecords: records, isLoading: false });
     } catch (error: any) {
       console.error('Errore recupero carburante:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nel recupero dei record carburante',
         isLoading: false 
       });
@@ -454,7 +475,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   addFuelRecord: async (record) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const docRef = await addDoc(collection(db, 'fuel_records'), {
         ...record,
@@ -467,7 +490,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         createdAt: new Date().toISOString()
       };
       
-      set(state => ({
+      commit(state => ({
         fuelRecords: [newRecord, ...state.fuelRecords],
         isLoading: false
       }));
@@ -475,7 +498,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       return docRef.id;
     } catch (error: any) {
       console.error('Errore aggiunta carburante:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiunta del record carburante',
         isLoading: false 
       });
@@ -484,12 +507,14 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   updateFuelRecord: async (recordId, updates) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const recordRef = doc(db, 'fuel_records', recordId);
       await updateDoc(recordRef, updates);
       
-      set(state => ({
+      commit(state => ({
         fuelRecords: state.fuelRecords.map(r => 
           r.id === recordId ? { ...r, ...updates } : r
         ),
@@ -497,7 +522,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore aggiornamento carburante:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiornamento del record carburante',
         isLoading: false 
       });
@@ -506,17 +531,19 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   deleteFuelRecord: async (recordId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       await deleteDoc(doc(db, 'fuel_records', recordId));
       
-      set(state => ({
+      commit(state => ({
         fuelRecords: state.fuelRecords.filter(r => r.id !== recordId),
         isLoading: false
       }));
     } catch (error: any) {
       console.error('Errore eliminazione carburante:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'eliminazione del record carburante',
         isLoading: false 
       });
@@ -526,7 +553,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   
   // === METODI PER SPESE ===
   fetchExpenses: async (vehicleId: string) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    if (!session.isCurrent()) return;
+    commit({ isLoading: true, error: null });
     try {
       const expensesQuery = query(
         collection(db, 'expenses'),
@@ -540,10 +569,10 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         ...doc.data()
       })) as Expense[];
       
-      set({ expenses, isLoading: false });
+      commit({ expenses, isLoading: false });
     } catch (error: any) {
       console.error('Errore recupero spese:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nel recupero delle spese',
         isLoading: false 
       });
@@ -551,7 +580,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   addExpense: async (expense) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const docRef = await addDoc(collection(db, 'expenses'), {
         ...expense,
@@ -564,7 +595,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
         createdAt: new Date().toISOString()
       };
       
-      set(state => ({
+      commit(state => ({
         expenses: [newExpense, ...state.expenses],
         isLoading: false
       }));
@@ -572,7 +603,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       return docRef.id;
     } catch (error: any) {
       console.error('Errore aggiunta spesa:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiunta della spesa',
         isLoading: false 
       });
@@ -581,12 +612,14 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   updateExpense: async (expenseId, updates) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const expenseRef = doc(db, 'expenses', expenseId);
       await updateDoc(expenseRef, updates);
       
-      set(state => ({
+      commit(state => ({
         expenses: state.expenses.map(e => 
           e.id === expenseId ? { ...e, ...updates } : e
         ),
@@ -594,7 +627,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       }));
     } catch (error: any) {
       console.error('Errore aggiornamento spesa:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiornamento della spesa',
         isLoading: false 
       });
@@ -603,17 +636,19 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   },
   
   deleteExpense: async (expenseId) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       await deleteDoc(doc(db, 'expenses', expenseId));
       
-      set(state => ({
+      commit(state => ({
         expenses: state.expenses.filter(e => e.id !== expenseId),
         isLoading: false
       }));
     } catch (error: any) {
       console.error('Errore eliminazione spesa:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'eliminazione della spesa',
         isLoading: false 
       });
@@ -660,16 +695,20 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   
   // Aggiunge manutenzione con signature compatibile
   addMaintenance: async (vehicleId: string, maintenanceData: any) => {
+    const { session, read } = scopeStore(set, get);
+    session.assertCurrent();
     const record = {
       vehicleId,
       ...maintenanceData
     };
-    return get().addMaintenanceRecord(record);
+    return read().addMaintenanceRecord(record);
   },
 
   // Aggiorna solo il chilometraggio di un veicolo
   updateMileage: async (vehicleId: string, newMileage: number) => {
-    return get().updateVehicle(vehicleId, {
+    const { session, read } = scopeStore(set, get);
+    session.assertCurrent();
+    return read().updateVehicle(vehicleId, {
       currentMileage: newMileage,
       lastUpdatedMileage: new Date().toISOString()
     });
@@ -677,7 +716,9 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
 
   // Aggiunge promemoria collegato a un veicolo
   addReminder: async (vehicleId: string, reminderData: any) => {
-    set({ isLoading: true, error: null });
+    const { session, commit } = scopeStore(set, get);
+    session.assertCurrent();
+    commit({ isLoading: true, error: null });
     try {
       const docRef = await addDoc(collection(db, 'reminders'), {
         vehicleId,
@@ -687,11 +728,11 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
       });
       
       console.log(`Promemoria aggiunto per veicolo ${vehicleId}:`, docRef.id);
-      set({ isLoading: false });
+      commit({ isLoading: false });
       return docRef.id;
     } catch (error: any) {
       console.error('Errore aggiunta promemoria:', error);
-      set({ 
+      commit({ 
         error: error.message || 'Errore nell\'aggiunta del promemoria',
         isLoading: false 
       });
