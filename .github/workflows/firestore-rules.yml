@@ -1,0 +1,54 @@
+name: Test regole Firestore
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/firebase.rules'
+      - 'tests/firestore-rules/**'
+      - '.github/workflows/firestore-rules.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/firebase.rules'
+      - 'tests/firestore-rules/**'
+      - '.github/workflows/firestore-rules.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-tests:
+    name: Regole Firestore (progetto demo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests/firestore-rules
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configura Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/firestore-rules/package-lock.json
+
+      - name: Configura npm
+        run: npm install --global npm@11.21.3
+
+      - name: Configura Java per l'emulatore
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Installa dipendenze dei test
+        run: npm ci
+
+      - name: Verifica le regole su emulatore locale
+        run: npm test

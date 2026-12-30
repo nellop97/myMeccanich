@@ -12,7 +12,7 @@
     "firebase:deploy:rules": "firebase deploy --only firestore:rules",
     "firebase:deploy": "firebase deploy",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "lint": "eslint src App.mobile.tsx App.web.tsx tests",
+    "lint": "eslint src App.mobile.tsx App.web.tsx \"tests/*.test.mjs\"",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "build:web": "expo export --platform web --output-dir dist"
   },
