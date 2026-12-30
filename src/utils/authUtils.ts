@@ -1,5 +1,5 @@
 // src/utils/authUtils.ts
-import { AuthUser } from '../hooks/useAuth';
+import type { AuthUser } from '../hooks/useAuth';
 
 /**
  * Costruisce il nome visualizzato dell'utente con fallback multipli
