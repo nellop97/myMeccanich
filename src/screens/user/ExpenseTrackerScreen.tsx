@@ -300,11 +300,7 @@ const ExpenseTrackerScreen = () => {
     const color = categoryConfig?.color || theme.textSecondary;
     
     return (
-      <TouchableOpacity
-        style={[styles.expenseItem, { backgroundColor: theme.cardBackground }]}
-        onPress={() => navigation.navigate('CarExpenses', { carId: item.carId })}
-        activeOpacity={0.8}
-      >
+      <View style={[styles.expenseItem, { backgroundColor: theme.cardBackground }]}>
         <View style={[styles.expenseIcon, { backgroundColor: color + '20' }]}>
           <Icon size={20} color={color} />
         </View>
@@ -321,7 +317,7 @@ const ExpenseTrackerScreen = () => {
         <Text style={[styles.expenseAmount, { color: theme.text }]}>
           {formatCurrency(item.amount)}
         </Text>
-      </TouchableOpacity>
+      </View>
     );
   };
 

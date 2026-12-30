@@ -8,19 +8,15 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Dimensions,
   Platform,
 } from 'react-native';
 import { useMechanicTheme } from '../mechanic/mechanicTheme';
 import MechanicHeader from '../mechanic/MechanicHeader';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MapPin, Star, Phone, Clock, Heart, Navigation, Search, X } from 'lucide-react-native';
+import { MapPin, Star, Phone, Heart, Search, X } from 'lucide-react-native';
 import { useStore } from '../../store';
 import WorkshopService from '../../services/WorkshopService';
 import { Workshop } from '../../types/database.types';
-
-const { width } = Dimensions.get('window');
-const isWeb = Platform.OS === 'web';
 
 interface WorkshopSearchScreenProps {
   navigation: any;
@@ -35,7 +31,7 @@ export default function WorkshopSearchScreen({ navigation }: WorkshopSearchScree
   const [allWorkshops, setAllWorkshops] = useState<Workshop[]>([]);
   const [trustedWorkshops, setTrustedWorkshops] = useState<Workshop[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedFilter, setSelectedFilter] = useState<'all' | 'trusted' | 'nearby'>('all');
+  const [selectedFilter, setSelectedFilter] = useState<'all' | 'trusted'>('all');
 
   useEffect(() => {
     loadWorkshops();
@@ -126,9 +122,6 @@ export default function WorkshopSearchScreen({ navigation }: WorkshopSearchScree
     switch (selectedFilter) {
       case 'trusted':
         return trustedWorkshops;
-      case 'nearby':
-        // Qui si potrebbe implementare il filtraggio per distanza
-        return workshops;
       default:
         return workshops;
     }
@@ -207,13 +200,6 @@ export default function WorkshopSearchScreen({ navigation }: WorkshopSearchScree
         {/* Footer con info */}
         <View style={styles.workshopFooter}>
           <View style={styles.footerItem}>
-            <Clock size={14} color={theme.textSecondary} />
-            <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-              Orario 8:00 - 18:00
-            </Text>
-          </View>
-
-          <View style={styles.footerItem}>
             <Text style={[styles.bookingsCount, { color: theme.success }]}>
               {typeof workshop.totalBookings === 'number' ? workshop.totalBookings : 0} {typeof workshop.totalBookings === 'number' && workshop.totalBookings === 1 ? 'prenotazione' : 'prenotazioni'}
             </Text>
@@ -276,6 +262,8 @@ export default function WorkshopSearchScreen({ navigation }: WorkshopSearchScree
             { backgroundColor: selectedFilter === 'all' ? theme.primary : theme.surface, borderColor: theme.border }
           ]}
           onPress={() => setSelectedFilter('all')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: selectedFilter === 'all' }}
         >
           <Text style={[styles.filterText, { color: selectedFilter === 'all' ? theme.onPrimary : theme.text }]}>
             Tutte
@@ -288,6 +276,8 @@ export default function WorkshopSearchScreen({ navigation }: WorkshopSearchScree
             { backgroundColor: selectedFilter === 'trusted' ? theme.primary : theme.surface, borderColor: theme.border }
           ]}
           onPress={() => setSelectedFilter('trusted')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: selectedFilter === 'trusted' }}
         >
           <Heart size={16} color={selectedFilter === 'trusted' ? theme.onPrimary : theme.text} />
           <Text style={[styles.filterText, { color: selectedFilter === 'trusted' ? theme.onPrimary : theme.text }]}>
@@ -295,18 +285,6 @@ export default function WorkshopSearchScreen({ navigation }: WorkshopSearchScree
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[
-            styles.filterButton,
-            { backgroundColor: selectedFilter === 'nearby' ? theme.primary : theme.surface, borderColor: theme.border }
-          ]}
-          onPress={() => setSelectedFilter('nearby')}
-        >
-          <Navigation size={16} color={selectedFilter === 'nearby' ? theme.onPrimary : theme.text} />
-          <Text style={[styles.filterText, { color: selectedFilter === 'nearby' ? theme.onPrimary : theme.text }]}>
-            Vicine
-          </Text>
-        </TouchableOpacity>
       </View>
 
       {/* Lista officine */}
