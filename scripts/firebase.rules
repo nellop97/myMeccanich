@@ -91,9 +91,48 @@ service cloud.firestore {
     // VEHICLES COLLECTION (veicoli utenti)
     // ============================================
     match /vehicles/{vehicleId} {
-      // Helper: verifica se esiste un trasferimento accettato per questo veicolo
-      function hasAcceptedTransfer() {
-        return exists(/databases/$(database)/documents/vehicle_transfers/$(vehicleId + '_transfer'));
+      // Il flusso attuale memorizza l'email del destinatario, non il suo UID.
+      // Questa è una salvaguardia temporanea: il PIN e l'accettazione devono
+      // ancora essere verificati lato server prima di autorizzare il trasferimento.
+      function isPendingTransferRecipient() {
+        let recipientEmail = resource.data.get('transferToEmail', '');
+        let authEmail = request.auth.token.get('email', '');
+        return isAuthenticated() &&
+               recipientEmail is string && recipientEmail != '' &&
+               authEmail is string && authEmail != '' &&
+               recipientEmail == authEmail &&
+               resource.data.get('transferPending', false) == true;
+      }
+
+      function closesPendingTransfer() {
+        return request.resource.data.get('transferPending', true) == false &&
+               request.resource.data.get('transferToEmail', '') == null;
+      }
+
+      // TransferService.cancelTransfer può essere chiamato anche dal destinatario.
+      function onlyCancelsTransfer() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'transferPending', 'transferToEmail', 'updatedAt'
+        ]);
+      }
+
+      // Mantiene la forma dei dati scritti da TransferService.transferVehicleData.
+      // L'ownerId deve coincidere con il destinatario già registrato nel veicolo.
+      function onlyCompletesTransfer() {
+        let changes = request.resource.data.diff(resource.data).affectedKeys();
+        let data = request.resource.data;
+        return data.get('ownerId', '') == resource.data.get('transferToEmail', '') &&
+               changes.hasOnly([
+                 'ownerId', 'ownerName', 'transferPending', 'transferToEmail', 'updatedAt',
+                 'maintenanceCount', 'lastMaintenanceDate', 'documentsCount', 'images', 'mainImageUrl'
+               ]) &&
+               // I contatori e le foto sono lasciati invariati oppure azzerati,
+               // secondo le scelte sulla privacy che il servizio ha già previsto.
+               (!changes.hasAny(['maintenanceCount', 'lastMaintenanceDate']) ||
+                (data.get('maintenanceCount', -1) == 0 && data.get('lastMaintenanceDate', '') == null)) &&
+               (!changes.hasAny(['documentsCount']) || data.get('documentsCount', -1) == 0) &&
+               (!changes.hasAny(['images', 'mainImageUrl']) ||
+                (data.get('images', null) == [] && data.get('mainImageUrl', '') == null));
       }
 
       // Lettura: chiunque autenticato può leggere (necessario per ricerca veicoli)
@@ -111,14 +150,14 @@ service cloud.firestore {
         request.resource.data.ownerId == request.auth.uid
       );
 
-      // Aggiornamento: proprietario o buyer durante trasferimento accettato
+      // Aggiornamento: proprietario o destinatario del trasferimento pendente.
+      // Per il destinatario sono ammessi solo i campi di completamento/annullamento.
       allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        resource.data.ownerId == request.auth.uid ||
-        // Permetti aggiornamento durante trasferimento al nuovo proprietario
-        (resource.data.get('transferPending', false) == true &&
-         request.resource.data.get('ownerId', '') != '' &&
-         request.resource.data.get('transferPending', true) == false)
+        resource.data.get('userId', '') == request.auth.uid ||
+        resource.data.get('ownerId', '') == request.auth.uid ||
+        (isPendingTransferRecipient() &&
+         closesPendingTransfer() &&
+         (onlyCancelsTransfer() || onlyCompletesTransfer()))
       );
 
       // Cancellazione: solo il proprietario
