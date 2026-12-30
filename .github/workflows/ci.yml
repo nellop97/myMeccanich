@@ -26,6 +26,12 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Configura npm compatibile con il lockfile
+        run: |
+          npm install --global npm@11.21.3
+          node --version
+          npm --version
+
       - name: Installa dipendenze dal lockfile
         run: npm ci
 

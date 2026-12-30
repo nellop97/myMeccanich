@@ -5,9 +5,10 @@ Condivide il codice React Native/Expo tra iOS, Android e web; Firebase gestisce 
 
 ## Avvio in sviluppo
 
-Prerequisiti: Node.js 22, npm. Per le build native servono Android Studio e/o Xcode (iOS su macOS).
+Prerequisiti: Node.js 22 (almeno 22.9.0), npm 11.21.3. Usare la stessa versione di npm della CI per garantire la compatibilità del lockfile. Per le build native servono Android Studio e/o Xcode (iOS su macOS).
 
 ```bash
+npm install --global npm@11.21.3
 npm ci
 npm start
 ```
