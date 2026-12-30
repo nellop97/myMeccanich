@@ -407,16 +407,10 @@ export default function MechanicBookingsScreen({ navigation }: MechanicBookingsS
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.actionButton, { backgroundColor: theme.success }]}
-                onPress={() => navigation.navigate('CreateQuote', { bookingId: booking.id })}
-              >
-                <FileText size={16} color={theme.onPrimary} />
-                <Text style={styles.actionButtonText}>Preventivo</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
                 style={[styles.actionButton, { backgroundColor: theme.error }]}
                 onPress={() => handleRejectBooking(booking.id)}
+                accessibilityRole="button"
+                accessibilityLabel="Rifiuta prenotazione"
               >
                 <XCircle size={16} color={theme.onPrimary} />
               </TouchableOpacity>
@@ -453,6 +447,12 @@ export default function MechanicBookingsScreen({ navigation }: MechanicBookingsS
             </TouchableOpacity>
           )}
         </View>
+
+        {isPending && (
+          <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
+            Creazione preventivo non ancora disponibile.
+          </Text>
+        )}
 
         {booking.interventionCarId && booking.interventionRepairId && (
           <TouchableOpacity

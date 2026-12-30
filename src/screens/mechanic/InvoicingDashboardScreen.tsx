@@ -156,11 +156,7 @@ const InvoicingDashboardScreen = () => {
     const isOverdue = invoice.status === 'sent' && new Date(invoice.dueDate) < new Date();
 
     return (
-      <TouchableOpacity
-        style={[styles.invoiceCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
-        onPress={() => navigation.navigate('InvoiceDetail', { invoiceId: invoice.id })}
-        activeOpacity={0.7}
-      >
+      <View style={[styles.invoiceCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <View style={styles.invoiceCardHeader}>
           <View style={styles.invoiceMainInfo}>
             <Text style={[styles.invoiceNumber, { color: theme.text }]}>
@@ -201,26 +197,19 @@ const InvoicingDashboardScreen = () => {
           </View>
         )}
 
-        <View style={styles.invoiceActions}>
-          {invoice.status === 'sent' && (
+        {invoice.status === 'sent' && (
+          <View style={styles.invoiceActions}>
             <TouchableOpacity
               style={[styles.actionButton, { backgroundColor: theme.success }]}
               onPress={() => handleMarkAsPaid(invoice.id)}
+              accessibilityRole="button"
             >
               <CreditCard size={16} color={theme.onPrimary} />
               <Text style={styles.actionButtonText}>Segna come Pagata</Text>
             </TouchableOpacity>
-          )}
-
-          <TouchableOpacity
-            style={[styles.actionButton, styles.secondaryAction, { borderColor: theme.border }]}
-            onPress={() => navigation.navigate('InvoiceDetail', { invoiceId: invoice.id })}
-          >
-            <FileText size={16} color={theme.primary} />
-            <Text style={[styles.secondaryActionText, { color: theme.primary }]}>Dettagli</Text>
-          </TouchableOpacity>
-        </View>
-      </TouchableOpacity>
+          </View>
+        )}
+      </View>
     );
   };
 
@@ -338,21 +327,15 @@ const InvoicingDashboardScreen = () => {
               <Text style={[styles.quickActionText, { color: theme.success }]}>Gestisci Clienti</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.quickActionButton, { backgroundColor: theme.warning + '20', borderColor: theme.warning }]}
-              onPress={() => navigation.navigate('InvoiceTemplates')}
-            >
-              <FileText size={24} color={theme.warning} />
-              <Text style={[styles.quickActionText, { color: theme.warning }]}>Template</Text>
-            </TouchableOpacity>
+            <View style={[styles.quickActionButton, { backgroundColor: theme.surfaceVariant, borderColor: theme.border }]}>
+              <FileText size={24} color={theme.textSecondary} />
+              <Text style={[styles.quickActionText, { color: theme.textSecondary }]}>Template non disponibili</Text>
+            </View>
 
-            <TouchableOpacity
-              style={[styles.quickActionButton, { backgroundColor: theme.textSecondary + '20', borderColor: theme.textSecondary }]}
-              onPress={() => navigation.navigate('InvoiceReports')}
-            >
+            <View style={[styles.quickActionButton, { backgroundColor: theme.surfaceVariant, borderColor: theme.border }]}>
               <Calendar size={24} color={theme.textSecondary} />
-              <Text style={[styles.quickActionText, { color: theme.textSecondary }]}>Report</Text>
-            </TouchableOpacity>
+              <Text style={[styles.quickActionText, { color: theme.textSecondary }]}>Report non disponibili</Text>
+            </View>
           </View>
         </View>
 
@@ -382,13 +365,8 @@ const InvoicingDashboardScreen = () => {
         <View style={[styles.invoicesSection, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Fatture Recenti ({filteredInvoices.length})
+              Fatture recenti ({Math.min(filteredInvoices.length, 5)} di {filteredInvoices.length})
             </Text>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('InvoicesList')}
-            >
-              <Text style={[styles.seeAllText, { color: theme.primary }]}>Vedi tutte</Text>
-            </TouchableOpacity>
           </View>
 
           {initialLoading ? (
