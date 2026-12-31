@@ -39,6 +39,20 @@ La lettura dei veicoli è deliberatamente invariata in questa patch, per non
 interrompere la ricerca per targa. Un test di regressione documenta il
 comportamento attuale; non costituisce una garanzia di privacy.
 
+La suite include inoltre i controlli di integrità delle manutenzioni:
+
+- creazione e modifica dei record manuali, mantenendo i riferimenti informativi
+  dell'officina e la gestione della visibilità;
+- creazione del record attestato durante la transazione di chiusura di una
+  prenotazione confermata o in corso, e coerenza dei riferimenti;
+- regressioni sulle scritture di conferma, chiusura con movimento di magazzino
+  e aggiornamento dello storico durante un trasferimento, con e senza
+  oscuramento dei costi.
+
+I test riproducono le forme dei dati e l'ordine delle operazioni dei servizi
+dell'app nell'emulatore, senza eseguirne direttamente il codice React Native.
+
+
 ## Limiti
 
 Questo è un primo guardrail delle regole, non una riscrittura sicura dell'intero
@@ -51,3 +65,12 @@ migrazione/coerenza dei record associati e revoca delle autorizzazioni precedent
 
 Non sono testati il flusso completo di trasferimento, Storage, il vecchio flusso
 `carTransferRequests`, l'effettivo deployment delle regole e i dati in produzione.
+
+La protezione delle attestazioni è incrementale: le regole di autenticazione
+dei ruoli e delle prenotazioni restano quelle esistenti, come le letture e
+le cancellazioni durante il trasferimento. La suite non certifica l'intero
+flusso applicativo né i dati storici già presenti. Nel seguito sono necessari
+il rafforzamento lato server dei ruoli e delle operazioni di prenotazione,
+e la verifica delle transazioni con molteplici movimenti di magazzino.
+L'identità dei veicoli trasferiti col vecchio modello basato su email richiede
+una migrazione prima di poter attestare il flusso completo.

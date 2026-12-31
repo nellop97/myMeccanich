@@ -336,12 +336,54 @@ service cloud.firestore {
         (resource.data.isVisible == true && hasHistoryAccess(resource.data.vehicleId))
       );
 
-      // Creazione: utenti per i propri veicoli o meccanici
+      // Dati dichiarati dal proprietario: workshopId e nomi sono riferimenti
+      // informativi del form manuale, non un'attestazione dell'officina.
+      function isManualRecordCreation() {
+        let data = request.resource.data;
+        return ownsVehicle(data.vehicleId) &&
+               data.get('userId', request.auth.uid) == request.auth.uid &&
+               data.get('ownerId', request.auth.uid) == request.auth.uid &&
+               data.get('verifiedByWorkshop', false) == false &&
+               data.get('addedByType', 'owner') in ['owner', 'user'] &&
+               data.get('mechanicId', null) == null &&
+               data.get('bookingId', null) == null &&
+               !recordId.matches('booking_.*');
+      }
+
+      // La chiusura dell'intervento scrive il record e aggiorna la prenotazione
+      // nella stessa transazione (InterventionService.completeIntervention).
+      function matchesClosedBooking(bookingId, data) {
+        let bookingPath = /databases/$(database)/documents/booking_requests/$(bookingId);
+        let before = get(bookingPath).data;
+        let after = getAfter(bookingPath).data;
+        return before.mechanicId == request.auth.uid &&
+               before.userId == data.ownerId &&
+               before.userId == data.userId &&
+               before.vehicleId == data.vehicleId &&
+               before.status in ['confirmed', 'in_progress'] &&
+               after.status == 'ready' &&
+               after.maintenanceRecordId == recordId &&
+               after.mechanicId == before.mechanicId &&
+               after.userId == before.userId &&
+               after.vehicleId == before.vehicleId &&
+               after.workshopId == before.workshopId;
+      }
+
+      function isWorkshopRecordCreation() {
+        let data = request.resource.data;
+        let bookingId = data.get('bookingId', '');
+        return isMechanic() &&
+               data.get('mechanicId', '') == request.auth.uid &&
+               data.get('workshopId', '') == request.auth.uid &&
+               data.get('verifiedByWorkshop', false) == true &&
+               data.get('addedByType', '') == 'mechanic' &&
+               bookingId is string && bookingId != '' &&
+               recordId == 'booking_' + bookingId &&
+               matchesClosedBooking(bookingId, data);
+      }
+
       allow create: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid ||
-        request.resource.data.ownerId == request.auth.uid ||
-        (isMechanic() && request.resource.data.mechanicId == request.auth.uid) ||
-        ownsVehicle(request.resource.data.vehicleId)
+        isManualRecordCreation() || isWorkshopRecordCreation()
       );
 
       // Aggiornamento: proprietario, meccanico, o buyer durante trasferimento
@@ -355,15 +397,40 @@ service cloud.firestore {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isVisible', 'updatedAt']);
       }
 
+      function preservesRecordIdentity() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'vehicleId', 'ownerId', 'userId', 'mechanicId', 'bookingId',
+          'verifiedByWorkshop', 'addedByType'
+        ]);
+      }
+
+      // Lo storico trasferito mantiene i riferimenti e l'attestazione originali.
+      // TransferService modifica solo userId e, se necessario, oscura alcuni dati.
+      function onlyTransfersRecord() {
+        let data = request.resource.data;
+        let changes = data.diff(resource.data).affectedKeys();
+        return isTransferBuyer(resource.data.vehicleId) &&
+               data.get('userId', '') == request.auth.token.email &&
+               changes.hasOnly([
+                 'userId', 'updatedAt', 'cost', 'laborCost', 'partsCost', 'mechanicName', 'mechanicPhone'
+               ]) &&
+               (!changes.hasAny(['cost']) || data.get('cost', null) == null) &&
+               (!changes.hasAny(['laborCost']) || data.get('laborCost', null) == null) &&
+               (!changes.hasAny(['partsCost']) || data.get('partsCost', null) == null) &&
+               (!changes.hasAny(['mechanicName']) || data.get('mechanicName', null) == null) &&
+               (!changes.hasAny(['mechanicPhone']) || data.get('mechanicPhone', null) == null);
+      }
+
       allow update: if isAuthenticated() && (
-        resource.data.mechanicId == request.auth.uid ||
-        // Permetti aggiornamento al buyer durante trasferimento veicolo
-        isTransferBuyer(resource.data.vehicleId) ||
-        ((!isWorkshopRecord() || onlyChangesVisibility()) && (
-          resource.data.userId == request.auth.uid ||
-          resource.data.ownerId == request.auth.uid ||
+        (resource.data.get('mechanicId', '') == request.auth.uid &&
+         isMechanic() && preservesRecordIdentity() &&
+         (!isWorkshopRecord() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['workshopId']))) ||
+        onlyTransfersRecord() ||
+        ((!isWorkshopRecord() && preservesRecordIdentity()) || onlyChangesVisibility()) && (
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('ownerId', '') == request.auth.uid ||
           ownsVehicle(resource.data.vehicleId)
-        ))
+        )
       );
 
       // Cancellazione: proprietario o buyer durante trasferimento
