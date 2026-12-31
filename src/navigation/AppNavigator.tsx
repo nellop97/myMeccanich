@@ -261,7 +261,6 @@ const unavailableFeatureTitles: Partial<Record<keyof RootStackParamList, string>
     InvoiceTemplates: 'Template fatture',
     InvoiceReports: 'Report fatturazione',
     CreateQuote: 'Crea preventivo',
-    CarExpenses: 'Spese veicolo',
     AddDocument: 'Aggiungi documento',
     EditMaintenance: 'Modifica manutenzione',
     ExpenseDetail: 'Dettaglio spesa',
@@ -757,7 +756,7 @@ export default function AppNavigator() {
 
                     <Stack.Screen
                         name="CarExpenses"
-                        component={PlaceholderScreen}
+                        component={ExpenseTrackerScreen}
                         options={{
                             title: 'Spese Veicolo',
                             headerShown: false,
