@@ -1,5 +1,5 @@
 // src/screens/user/AddExpenseScreen.tsx
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
     SafeAreaView,
     ScrollView,
@@ -7,7 +7,6 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
-    Alert,
     StyleSheet,
     Platform,
     KeyboardAvoidingView,
@@ -31,7 +30,9 @@ import {
     Check,
 } from 'lucide-react-native';
 import { db, auth } from '../../services/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, doc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { showAlert } from '../../utils/platformHelpers';
+import { isOwnedActiveVehicle, normalizeExpenseDate, parseExpenseAmountCents } from '../../utils/expenseData';
 import { useAppThemeManager } from '../../hooks/useTheme';
 import { AiComingSoonButton } from '../../components/AiComingSoonButton';
 
@@ -41,7 +42,7 @@ interface RouteParams {
 
 const EXPENSE_CATEGORIES = [
     { id: 'parking', label: 'Parcheggio', icon: '🅿️', color: '#007AFF' },
-    { id: 'tolls', label: 'Pedaggi', icon: '🛣️', color: '#FF9500' },
+    { id: 'toll', label: 'Pedaggi', icon: '🛣️', color: '#FF9500' },
     { id: 'washing', label: 'Lavaggio', icon: '🧽', color: '#5AC8FA' },
     { id: 'fines', label: 'Multe', icon: '🚫', color: '#FF3B30' },
     { id: 'accessories', label: 'Accessori', icon: '🔧', color: '#34C759' },
@@ -52,7 +53,7 @@ const EXPENSE_CATEGORIES = [
 const AddExpenseScreen = () => {
     const navigation = useNavigation();
     const route = useRoute();
-    const { carId } = route.params as RouteParams;
+    const carId = (route.params as RouteParams | undefined)?.carId;
     const { colors, isDark } = useAppThemeManager();
 
     // Form state
@@ -66,6 +67,8 @@ const AddExpenseScreen = () => {
     });
 
     const [isLoading, setIsLoading] = useState(false);
+    const [saved, setSaved] = useState(false);
+    const submitLocked = useRef(false);
     const [showCategoryPicker, setShowCategoryPicker] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -86,11 +89,11 @@ const AddExpenseScreen = () => {
 
         if (!formData.amount.trim()) {
             newErrors.amount = 'Inserisci un importo';
-        } else if (isNaN(parseFloat(formData.amount)) || parseFloat(formData.amount) <= 0) {
-            newErrors.amount = 'Importo non valido';
+        } else if (parseExpenseAmountCents(formData.amount) === null) {
+            newErrors.amount = 'Inserisci un importo positivo con massimo due decimali';
         }
 
-        if (!formData.category) {
+        if (!EXPENSE_CATEGORIES.some(category => category.id === formData.category)) {
             newErrors.category = 'Seleziona una categoria';
         }
 
@@ -103,19 +106,38 @@ const AddExpenseScreen = () => {
     };
 
     const handleSubmit = async () => {
-        if (!validateForm()) return;
+        if (submitLocked.current || !validateForm()) return;
+        const uid = auth.currentUser?.uid;
+        if (!uid || !carId) {
+            showAlert('Errore', 'Accedi e seleziona un veicolo per registrare la spesa.');
+            return;
+        }
 
+        const amountCents = parseExpenseAmountCents(formData.amount);
+        const date = normalizeExpenseDate(formData.date);
+        if (amountCents === null || !date) {
+            showAlert('Errore', 'Importo o data non validi.');
+            return;
+        }
+
+        submitLocked.current = true;
         setIsLoading(true);
-
+        let savedSuccessfully = false;
         try {
-            const user = auth.currentUser;
-            if (!user) throw new Error('Utente non autenticato');
+            // Le spese sono personali: verifica il veicolo nell'account corrente prima della scrittura.
+            const vehicle = await getDoc(doc(db, 'vehicles', carId));
+            if (auth.currentUser?.uid !== uid) return;
+            if (!vehicle.exists() || !isOwnedActiveVehicle(vehicle.data(), uid)) {
+                showAlert('Veicolo non disponibile', 'Non puoi registrare spese per questo veicolo.');
+                return;
+            }
 
             const expenseData = {
-                userId: user.uid,
-                carId: carId,
-                date: formData.date.toISOString(),
-                amount: parseFloat(formData.amount),
+                userId: uid,
+                vehicleId: carId, // campo canonico
+                carId, // alias per i lettori legacy
+                date: date.toISOString(),
+                amount: amountCents / 100, // schema esistente in euro, validato in centesimi
                 category: formData.category,
                 description: formData.description.trim(),
                 location: formData.location.trim() || null,
@@ -125,22 +147,24 @@ const AddExpenseScreen = () => {
             };
 
             await addDoc(collection(db, 'expenses'), expenseData);
-
-            Alert.alert(
+            savedSuccessfully = true;
+            if (auth.currentUser?.uid !== uid) return;
+            setSaved(true);
+            showAlert(
                 'Successo',
                 'Spesa registrata con successo!',
-                [
-                    {
-                        text: 'OK',
-                        onPress: () => navigation.goBack(),
-                    },
-                ]
+                [{ text: 'OK', onPress: () => {
+                    if (auth.currentUser?.uid === uid) navigation.goBack();
+                }}],
             );
-        } catch (error) {
-            console.error('Error adding expense:', error);
-            Alert.alert('Errore', 'Impossibile registrare la spesa. Riprova.');
+        } catch {
+            if (auth.currentUser?.uid === uid) {
+                showAlert('Errore', 'Impossibile registrare la spesa. Riprova.');
+            }
         } finally {
-            setIsLoading(false);
+            // Non permettere un secondo salvataggio mentre si attende la conferma di successo.
+            if (!savedSuccessfully) submitLocked.current = false;
+            if (auth.currentUser?.uid === uid) setIsLoading(false);
         }
     };
 
@@ -230,12 +254,14 @@ const AddExpenseScreen = () => {
                 <TouchableOpacity
                     style={styles.saveButton}
                     onPress={handleSubmit}
-                    disabled={isLoading}
+                    disabled={isLoading || saved || !carId}
+                    accessibilityRole="button"
+                    accessibilityLabel="Salva spesa"
                 >
                     {isLoading ? (
                         <ActivityIndicator size="small" color={colors.primary} />
                     ) : (
-                        <Save size={24} color={colors.primary} />
+                        <Save size={24} color={saved || !carId ? colors.onSurfaceVariant : colors.primary} />
                     )}
                 </TouchableOpacity>
             </View>
@@ -251,6 +277,16 @@ const AddExpenseScreen = () => {
                     showsVerticalScrollIndicator={false}
                 >
                     <AiComingSoonButton feature="receipt" style={styles.aiButton} />
+                    {!!carId && (
+                        <TouchableOpacity
+                            style={[styles.historyButton, { borderColor: colors.outline }]}
+                            onPress={() => navigation.navigate('CarExpenses', { carId })}
+                            accessibilityRole="button"
+                            disabled={isLoading}
+                        >
+                            <Text style={{ color: colors.primary, fontWeight: '600' }}>Vedi spese del veicolo</Text>
+                        </TouchableOpacity>
+                    )}
 
                     {/* Date */}
                     <View style={styles.section}>
@@ -279,7 +315,7 @@ const AddExpenseScreen = () => {
                             <DollarSign size={20} color={colors.primary} />
                             <TextInput
                                 style={[styles.input, { color: colors.onSurface }]}
-                                placeholder="0.00"
+                                placeholder="0,00"
                                 placeholderTextColor={colors.onSurfaceVariant}
                                 value={formData.amount}
                                 onChangeText={(text) => updateFormData('amount', text)}
@@ -431,6 +467,10 @@ const AddExpenseScreen = () => {
 const styles = StyleSheet.create({
     aiButton: {
         marginBottom: 16,
+    },
+    historyButton: {
+        minHeight: 48, borderWidth: 1, borderRadius: 12,
+        alignItems: 'center', justifyContent: 'center', marginBottom: 20,
     },
     container: {
         flex: 1,
