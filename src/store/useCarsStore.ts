@@ -16,6 +16,7 @@ import {
   Timestamp 
 } from 'firebase/firestore';
 import { db } from '../services/firebase';
+import { selectVehicleExpenseRecords, type ExpenseCategoryId } from '../utils/expenseData';
 
 // ====================================
 // INTERFACCE E TIPI
@@ -91,7 +92,7 @@ export interface FuelRecord {
 export interface Expense {
   id: string;
   vehicleId: string;
-  category: 'fuel' | 'maintenance' | 'insurance' | 'parking' | 'toll' | 'tax' | 'other';
+  category: ExpenseCategoryId | 'tax'; // tax: compatibilità con i vecchi chiamanti
   description: string;
   amount: number;
   date: string;
@@ -554,31 +555,41 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
   // === METODI PER SPESE ===
   fetchExpenses: async (vehicleId: string) => {
     const { session, commit } = scopeStore(set, get);
-    if (!session.isCurrent()) return;
-    commit({ isLoading: true, error: null });
+    const uid = session.uid;
+    if (!uid || !session.isCurrent()) return;
+    if (!vehicleId) {
+      commit({ expenses: [], isLoading: false, error: null });
+      return;
+    }
+    commit({ isLoading: true, error: null, expenses: [] });
     try {
       const expensesQuery = query(
         collection(db, 'expenses'),
-        where('vehicleId', '==', vehicleId),
-        orderBy('date', 'desc')
+        where('userId', '==', uid)
       );
-      
+
       const snapshot = await getDocs(expensesQuery);
-      const expenses = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Expense[];
-      
+      if (!session.isCurrent()) return;
+      const expenses: Expense[] = selectVehicleExpenseRecords(
+        snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })),
+        uid,
+        [vehicleId],
+      ).map(({ ownerId: _ownerId, date, ...expense }) => ({
+        ...expense,
+        date: date.toISOString(),
+      }));
+
       commit({ expenses, isLoading: false });
     } catch (error: any) {
+      if (!session.isCurrent()) return;
       console.error('Errore recupero spese:', error);
-      commit({ 
+      commit({
         error: error.message || 'Errore nel recupero delle spese',
-        isLoading: false 
+        isLoading: false
       });
     }
   },
-  
+
   addExpense: async (expense) => {
     const { session, commit } = scopeStore(set, get);
     session.assertCurrent();
@@ -668,7 +679,7 @@ export const useCarsStore = create<CarsStore>((set, get) => ({
     const fuel = state.fuelRecords.filter(r => r.vehicleId === vehicleId);
     const expenses = state.expenses.filter(e => e.vehicleId === vehicleId);
     
-    const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+    const totalExpenses = expenses.reduce((sum, e) => sum + Math.round(e.amount * 100), 0) / 100;
     const totalFuelCost = fuel.reduce((sum, f) => sum + f.totalCost, 0);
     const maintenanceCount = maintenance.length;
     

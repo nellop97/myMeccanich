@@ -111,6 +111,48 @@ export const normalizeExpenseRecords = (records: Record<string, unknown>[], uid:
   return { expenses, excludedCount };
 };
 
+// Vista compatibile con i lettori legacy: importi in euro e data normalizzata,
+// mantenendo i metadati opzionali del documento. Le query sono per UID; il
+// filtro veicolo e l'ordinamento avvengono dopo la normalizzazione carId/vehicleId.
+export const selectVehicleExpenseRecords = (
+  records: Record<string, unknown>[],
+  uid: string,
+  vehicleIds: readonly string[],
+) => {
+  const selectedIds = new Set(vehicleIds);
+  const { expenses } = normalizeExpenseRecords(records, uid);
+  // Firestore restituisce ciascun documento una sola volta. Non utilizzare
+  // metadati di record appartenenti a un altro utente.
+  const sourceById = new Map<string, Record<string, unknown>>();
+  for (const record of records) {
+    if (record.userId === uid && typeof record.id === 'string' && !sourceById.has(record.id)) {
+      sourceById.set(record.id, record);
+    }
+  }
+
+  return expenses
+    .filter(expense => selectedIds.has(expense.vehicleId))
+    .sort((a, b) => b.date.getTime() - a.date.getTime() || a.id.localeCompare(b.id))
+    .map(expense => {
+      const source = sourceById.get(expense.id);
+      return {
+        id: expense.id,
+        ownerId: expense.userId,
+        vehicleId: expense.vehicleId,
+        category: expense.category,
+        description: expense.description,
+        amount: expense.amountCents / 100,
+        date: expense.date,
+        notes: typeof source?.notes === 'string' ? source.notes : undefined,
+        mileage: typeof source?.mileage === 'number' && Number.isFinite(source.mileage)
+          ? source.mileage
+          : undefined,
+        receipt: typeof source?.receipt === 'string' ? source.receipt : undefined,
+        createdAt: source?.createdAt,
+      };
+    });
+};
+
 export const calculateExpenseStats = (
   expenses: NormalizedExpense[],
   selectedVehicleId: string | null,
