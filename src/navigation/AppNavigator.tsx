@@ -27,6 +27,8 @@ import HomeScreen from '../screens/user/HomeScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import CarDetailScreen from '../screens/user/CarDetailScreen';
 import AddVehicleScreen from '../screens/user/AddVehicleScreen';
+import EditVehicleScreen from '../screens/user/EditVehicleScreen';
+import { resolveVehicleRoute } from '../utils/vehicleEdit';
 import VehicleListScreen from '../screens/user/VehicleListScreen';
 import CarsListScreen from '../screens/user/CarsListScreen';
 import MaintenanceHistoryScreen from '../screens/user/MaintenanceHistoryScreen';
@@ -108,7 +110,7 @@ export type RootStackParamList = {
     Main: undefined;
 
     // Vehicle Management
-    AddVehicle: undefined;
+    AddVehicle: { vehicleId: string } | undefined;
     CarDetail: { carId: string };
     VehicleList: undefined;
     CarsList: undefined;
@@ -255,7 +257,6 @@ function AuthNavigator() {
 // FUNZIONALITÀ NON ANCORA DISPONIBILI
 // ============================================
 const unavailableFeatureTitles: Partial<Record<keyof RootStackParamList, string>> = {
-    AddVehicle: 'Modifica veicolo',
     InvoiceDetail: 'Dettaglio fattura',
     InvoicesList: 'Elenco fatture',
     InvoiceTemplates: 'Template fatture',
@@ -297,16 +298,13 @@ const PlaceholderScreen = ({ route, navigation }: any) => {
     );
 };
 
-// CarDetail contiene tuttora un'azione legacy che apre AddVehicle con vehicleId.
-// Il form AddVehicle crea sempre un record nuovo, quindi non va montato in quel caso.
-const isLegacyVehicleEdit = (params: unknown): boolean =>
-    typeof params === 'object' && params !== null && 'vehicleId' in params;
-
-const GuardedAddVehicleScreen = (props: NativeStackScreenProps<RootStackParamList, 'AddVehicle'>) => {
-    if (isLegacyVehicleEdit(props.route.params)) {
-        return <PlaceholderScreen {...props} />;
-    }
-    return <AddVehicleScreen />;
+// Preserva l'entrata legacy CarDetail -> AddVehicle({ vehicleId }) senza
+// riutilizzare il wizard di creazione, anche se i parametri sono malformati.
+const GuardedAddVehicleScreen = ({ route }: NativeStackScreenProps<RootStackParamList, 'AddVehicle'>) => {
+    const resolved = resolveVehicleRoute(route.params);
+    if (resolved.mode === 'add') return <AddVehicleScreen />;
+    const vehicleId = resolved.mode === 'edit' ? resolved.vehicleId : null;
+    return <EditVehicleScreen key={vehicleId ?? 'invalid-vehicle'} vehicleId={vehicleId} />;
 };
 
 // ============================================
