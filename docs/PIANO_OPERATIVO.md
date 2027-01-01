@@ -179,3 +179,12 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 - [ ] A4: collaudo funzionale manuale web/iOS/Android del proprietario, con la guida `docs/AMBIENTE_TEST.md`; non sostituito dalle verifiche automatiche.
 - La PR integrata [#26](https://github.com/nellop97/myMeccanich/pull/26) verso `main` resta Draft finché A3/A4 e il gate G1/G4 non sono completati. Review aggregata indipendente raccomanda di non promuovere prima di tali gate.
 - La review agent ha approvato #33 indipendentemente, ma GitHub non consente al connector autenticato come autore di registrare una review formale APPROVE sulla propria PR. Nessun deploy.
+
+
+### Avanzamento 1 gennaio 2027 — integrazione su main
+
+- La PR consolidata [#26](https://github.com/nellop97/myMeccanich/pull/26) è stata integrata su `main` con squash commit `a932071afef0e9ad6d4674116ecc5084741a7435`; comprende il contenuto delle PR #23/#24/#25/#27, le integrazioni successive fino a #33 e la documentazione della demo.
+- CI sul ramo di collaudo al commit `fc10d597bd329b6aa131a05ed5f2ade3c53491cc`: app run [53170614789](https://github.com/nellop97/myMeccanich/actions/runs/53170614789) e Firestore run [53170614743](https://github.com/nellop97/myMeccanich/actions/runs/53170614743) entrambe verdi prima del merge. Verificare anche la CI post-merge su `main`.
+- Le PR individuali #23, #24, #25 e #27 sono state chiuse come sostituite da #26; i loro cambiamenti sono già inclusi nell’integrazione consolidata.
+- L’owner ha autorizzato esplicitamente il merge su `main`. Il gate manuale resta distinto: smoke UI browser A3 e collaudo funzionale multipiattaforma A4 non sono attestati come completati. Nessun deploy di produzione è stato eseguito.
+- Prossimo lavoro: completare A3, consegnare ad Nello la guida `docs/AMBIENTE_TEST.md` per A4, registrare gli esiti e aggiornare roadmap #22 prima di segnare la release pronta.
