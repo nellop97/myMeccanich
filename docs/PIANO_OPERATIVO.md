@@ -169,3 +169,13 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 - [ ] B2/B3: PR circoscritte privacy profili e Storage/documenti, con copertura regressione e nessun deploy.
 
 **Fuori scope salvo nuova decisione:** analisi immagini tramite AI/backend esterni, fatturazione elettronica/integrazione fiscale, distribuzione store e migrazioni effettive di produzione. Il piano non implica che tali attività siano state autorizzate o eseguite.
+
+
+### Avanzamento 1 gennaio 2027 — ambiente demo integrato
+
+- [x] A1: ambiente demo isolato, guardie rete/email/URI, smoke emulatori e documentazione completati. PR [#33](https://github.com/nellop97/myMeccanich/pull/33), review indipendente APPROVED sullo SHA esatto `eefd1178350cd1e2bef826f6a3c9a6e8817b8869`, CI app PR verde.
+- [x] A2: PR #33 integrata solo in `peppe/test-ready` con squash `299d13b8daade10d01355337f2c348968e04af64`. CI Firestore run [53170295856](https://github.com/nellop97/myMeccanich/actions/runs/53170295856) e CI app run [53170295906](https://github.com/nellop97/myMeccanich/actions/runs/53170295906) verdi.
+- [ ] A3: smoke UI browser automatico in CI ancora da implementare/verificare sul commit integrato.
+- [ ] A4: collaudo funzionale manuale web/iOS/Android del proprietario, con la guida `docs/AMBIENTE_TEST.md`; non sostituito dalle verifiche automatiche.
+- La PR integrata [#26](https://github.com/nellop97/myMeccanich/pull/26) verso `main` resta Draft finché A3/A4 e il gate G1/G4 non sono completati. Review aggregata indipendente raccomanda di non promuovere prima di tali gate.
+- La review agent ha approvato #33 indipendentemente, ma GitHub non consente al connector autenticato come autore di registrare una review formale APPROVE sulla propria PR. Nessun deploy.
