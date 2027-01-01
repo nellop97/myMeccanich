@@ -38,6 +38,7 @@ const LoginScreen = () => {
     // 🆕 STATI PER TOAST POPUP
     const [toastVisible, setToastVisible] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
+    const [loginError, setLoginError] = useState('');
     const [toastType, setToastType] = useState<'error' | 'success'>('error');
 
     // ============================================================
@@ -77,6 +78,7 @@ const LoginScreen = () => {
     const handleLogin = async () => {
         if (!validateForm()) return;
 
+        setLoginError('');
         setLoading(true);
 
         try {
@@ -147,6 +149,7 @@ const LoginScreen = () => {
             }
 
             // 🆕 MOSTRA TOAST ERRORE
+            setLoginError(errorMessage);
             showToast(errorMessage, 'error');
         } finally {
             setLoading(false);
@@ -285,6 +288,8 @@ const LoginScreen = () => {
                         style={[styles.loginButton, loading && styles.loginButtonDisabled]}
                         onPress={handleLogin}
                         disabled={loading}
+                        accessibilityRole="button"
+                        accessibilityLabel="Accedi"
                     >
                         {loading ? (
                             <ActivityIndicator color="#fff" />
@@ -292,6 +297,7 @@ const LoginScreen = () => {
                             <Text style={styles.loginButtonText}>Accedi</Text>
                         )}
                     </TouchableOpacity>
+                    {loginError ? <Text accessibilityRole="alert" style={styles.errorText}>{loginError}</Text> : null}
 
                     {/* Divider */}
                     <View style={styles.divider}>

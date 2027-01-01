@@ -5,6 +5,7 @@
     "emulators:demo": "npm --prefix tests/firestore-rules exec -- firebase emulators:start --project demo-mymechanic --config firebase.demo.json --only auth,firestore,storage",
     "smoke:demo": "node scripts/demo-emulator-smoke.mjs",
     "smoke:demo:emulated": "npm --prefix tests/firestore-rules exec -- firebase emulators:exec --project demo-mymechanic --config firebase.demo.json --only auth,firestore,storage \"npm run smoke:demo\"",
+    "test:browser:demo": "npm --prefix tests/firestore-rules exec -- firebase emulators:exec --project demo-mymechanic --config firebase.demo.json --only auth,firestore,storage \"playwright test --config playwright.demo.config.mjs\"",
     "build:web:demo": "MYMECHANIC_TEST_MODE=1 EXPO_PUBLIC_MYMECHANIC_TEST_MODE=1 expo export --platform web --output-dir dist-demo",
     "start:clear": "expo start --clear",
     "ios": "expo run:ios",
@@ -66,6 +67,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.26.0",
+    "@playwright/test": "^1.66.1",
     "@types/react": "~19.1.10",
     "babel-plugin-module-resolver": "^5.0.0",
     "eslint": "^9.37.0",
