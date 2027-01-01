@@ -16,6 +16,8 @@ import { Mail, ArrowLeft, CheckCircle, AlertCircle } from 'lucide-react-native';
 // Firebase
 import { auth } from '../services/firebase';
 import { sendPasswordResetEmail } from 'firebase/auth';
+import { isDemoMode } from '../config/demoMode';
+import { isSyntheticDemoEmail } from '../security/firebaseDemoGuards';
 
 const ForgotPasswordScreen = () => {
     const navigation = useNavigation();
@@ -38,6 +40,11 @@ const ForgotPasswordScreen = () => {
 
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             setValidationError('Email non valida');
+            return false;
+        }
+
+        if (isDemoMode() && !isSyntheticDemoEmail(email.trim())) {
+            setValidationError('Nel test locale usa un account sintetico @example.invalid');
             return false;
         }
 

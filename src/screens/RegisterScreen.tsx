@@ -33,6 +33,8 @@ import {
 // Firebase
 import { auth, db } from '../services/firebase';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { isDemoMode } from '../config/demoMode';
+import { isSyntheticDemoEmail } from '../security/firebaseDemoGuards';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 // Analytics
@@ -111,6 +113,8 @@ const RegisterScreen = () => {
                 newErrors.email = 'Email richiesta';
             } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
                 newErrors.email = 'Email non valida';
+            } else if (isDemoMode() && !isSyntheticDemoEmail(formData.email.trim())) {
+                newErrors.email = 'Nel test locale usa un account sintetico @example.invalid';
             }
 
             if (!formData.password) {

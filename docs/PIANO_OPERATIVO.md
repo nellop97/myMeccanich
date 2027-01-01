@@ -19,7 +19,7 @@ Consegnare una versione affidabile, completa e adattiva per iOS, Android e Web/d
 | Elemento | Stato verificato |
 |---|---|
 | `main` | `b5490707795e76de946261138032c6b1e9a63cf4` — invariato |
-| [`peppe/test-ready`](https://github.com/nellop97/myMeccanich/tree/peppe/test-ready) | Commit applicativo `1598c69b0dd5292c9706cbe2e6bcbde1ebea763a` (prima di questo aggiornamento solo documentale) |
+| [`peppe/test-ready`](https://github.com/nellop97/myMeccanich/tree/peppe/test-ready) | HEAD `0e5823a145a24858a709e7d2473ba9e91ccf9ca7`; applicazione alla base `1598c69b0dd5292c9706cbe2e6bcbde1ebea763a` più commit documentale |
 | [Draft PR #26](https://github.com/nellop97/myMeccanich/pull/26) | Integrazione verso `main`, non mergiata |
 | [CI applicazione](https://github.com/nellop97/myMeccanich/actions/runs/53125867832) | SUCCESS sul commit `1598c69b`: installazione, TypeScript, lint, test e export web; 33 test applicativi |
 | [CI regole Firestore](https://github.com/nellop97/myMeccanich/actions/runs/53125867770) | SUCCESS sul commit `1598c69b`: 73 test emulatori, di cui 33 nuovi sulle prenotazioni |
@@ -39,13 +39,13 @@ Consegnare una versione affidabile, completa e adattiva per iOS, Android e Web/d
 | [#31](https://github.com/nellop97/myMeccanich/pull/31) | Modifica marca, modello, anno, senza duplicati | Targa in sola lettura (chiave officina), chilometraggio escluso; smoke UI |
 | [#32](https://github.com/nellop97/myMeccanich/pull/32) | Guardrail `booking_requests`: partecipanti, proprietà, ruoli e modifiche | State machine completa, consistenza proposte/preventivi/messaggi, ruoli server, migrazioni e cancellazioni |
 
-### Lavoro sospeso: ambiente di collaudo locale (P0)
+### A1 — ambiente di collaudo locale (P0)
 
-- Ramo remoto `peppe/local-test-environment` creato alla base `5292fbe5ef39357cf25f5768b009fe63da8613df`; al checkpoint il puntatore remoto è ancora alla base, **nessuna PR demo pubblicata né integrata**.
-- Copia di lavoro locale `agent-local-test-environment`: implementazione preliminare Firebase demo, launcher Auth/Firestore/Storage, configurazione variante Expo dedicata, banner, guardie egress, documentazione `docs/AMBIENTE_TEST.md`, test e smoke SDK. Conservare e recuperare questa copia, non ricominciare da zero se disponibile; se non più disponibile, ricreare solo la demo a partire dal ramo integrato. Non è un artefatto GitHub verificato.
-- Verifiche preliminari: 31/31 test app sulla base precedente (26 preesistenti + 5 nuovi), typecheck, lint senza errori ma con warning, export web demo/ordinario offline; avvio reale emulatori Auth/Firestore/Storage e smoke SDK indipendente su account e oggetto sintetici, con test di connessione offline e accesso guest negato nei casi verificati. Non sommare questi 31 test ai 33 del ramo integrato: la suite combinata va rieseguita. Nessuna prova UI in browser (binario locale assente), nessuna prova build nativa.
-- Rilievi review ancora da chiudere: `ProfileService.changeEmail` deve rifiutare email non sintetiche **prima** di reauth/update; `ImageService.compressImage` deve bloccare URI esterni **prima** di `getImageInfo`/`new Image().src`; test di regressione dedicati e npm 11.21.3 nelle istruzioni. Controllare altre superfici equivalenti, senza affermare di aver creato un firewall generale.
-- Ripartenza: chiudere i rilievi, validare blob e base Git, pubblicare draft PR separata, verificare commit esatto, integrare nel ramo di collaudo dopo review e CI, aggiornare checklist e state. **Non avviare scritture dall'app configurata su Firebase reale.**
+- Il vecchio ramo remoto `peppe/local-test-environment` resta fermo a `5292fbe5ef39357cf25f5768b009fe63da8613df`; nessuna PR A1 è ancora pubblicata. La copia locale citata nel checkpoint non è stata recuperata, quindi la demo è stata ricostruita sul checkout aggiornato del ramo di collaudo.
+- Candidato A1 salvato sul branch locale `peppe/demo-isolation`; la review ha richiesto un ultimo allineamento degli schemi URI iOS, quindi PR remota non ancora aperta. Include launcher e configurazione Firebase emulator-only, fake project `demo-mymechanic`, Auth in memoria, host loopback con fail-closed, variante Expo nativa separata, banner, allowlist egress JS/CSP Web locale, email sintetiche su registrazione/login/reset, push/AI/API marche disabilitati, singleton Firebase condiviso e guida `docs/AMBIENTE_TEST.md`.
+- Verifiche locali sul candidato: suite app **47/47**, suite Firestore **73/73**, smoke SDK Auth/Firestore/Storage **PASS** con account e file sintetici, typecheck **PASS**, lint **0 errori e 357 warning** (368 al checkpoint precedente), export web ordinario e demo **PASS**, `git diff --check` pulito. Gli export locali sono stati eseguiti con `--max-workers 1` per il limite di memoria del workspace.
+- La review indipendente sul diff completo è in corso. Nessuna prova UI in browser o build nativa iOS/Android è stata eseguita; i comandi e i vincoli sono nella guida ambiente. La guardia non è un firewall di sistema e non governa navigazione esplicita o ogni SDK nativo.
+- Prossimo passo: chiudere la review, salvare il candidato su branch dedicato, pubblicare draft PR verso `peppe/test-ready`, verificare CI sullo SHA esatto e integrare nel ramo di collaudo solo dopo review/test verdi. **Non avviare scritture dall'app configurata su Firebase reale.**
 
 ## 3. Organizzazione del team multi-agente
 

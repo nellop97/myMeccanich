@@ -5,11 +5,12 @@
 
 import { Platform, Alert } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
-import { getFirestore, doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { db as firebaseDb } from '../services/firebase';
 
 export class SecurityService {
   private static instance: SecurityService;
-  private db = getFirestore();
+  private db = firebaseDb;
   
   private constructor() {}
   

@@ -1,6 +1,11 @@
 {
   "scripts": {
     "start": "expo start",
+    "start:demo": "MYMECHANIC_TEST_MODE=1 EXPO_PUBLIC_MYMECHANIC_TEST_MODE=1 expo start --clear",
+    "emulators:demo": "npm --prefix tests/firestore-rules exec -- firebase emulators:start --project demo-mymechanic --config firebase.demo.json --only auth,firestore,storage",
+    "smoke:demo": "node scripts/demo-emulator-smoke.mjs",
+    "smoke:demo:emulated": "npm --prefix tests/firestore-rules exec -- firebase emulators:exec --project demo-mymechanic --config firebase.demo.json --only auth,firestore,storage \"npm run smoke:demo\"",
+    "build:web:demo": "MYMECHANIC_TEST_MODE=1 EXPO_PUBLIC_MYMECHANIC_TEST_MODE=1 expo export --platform web --output-dir dist-demo",
     "start:clear": "expo start --clear",
     "ios": "expo run:ios",
     "ios:clear": "rm -rf ios/build && expo run:ios",

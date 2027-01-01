@@ -17,3 +17,7 @@ scripts/serviceAccountKey.json
 
 # Output della build web
 dist/
+dist-demo/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

@@ -1,13 +1,6 @@
 // src/services/SyncService.ts
-import { initializeApp } from 'firebase/app';
-import { getFirestore, onSnapshot, doc } from 'firebase/firestore';
-
-const firebaseConfig = {
-  // Your config
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+import { onSnapshot, doc } from 'firebase/firestore';
+import { db } from './firebase';
 
 export class SyncService {
   static subscribeToUserCars(userId: string, callback: (cars: any[]) => void) {
