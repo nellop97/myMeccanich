@@ -49,6 +49,21 @@ La suite include inoltre i controlli di integrità delle manutenzioni:
   e aggiornamento dello storico durante un trasferimento, con e senza
   oscuramento dei costi.
 
+La suite delle prenotazioni comprende:
+
+- creazione di una richiesta iniziale con veicolo attivo, non in trasferimento,
+  del cliente e riferimenti all'officina e al relativo meccanico;
+- letture dei partecipanti e stabilità dei riferimenti identificativi;
+- decisioni del cliente, proposte, conferma con intervento collegato, annullamento,
+  chiusura dell'officina e ritiro;
+- invio di messaggi attribuiti all'attore, lettura e notifiche compatibili.
+
+Per i nuovi documenti il riferimento proprietario del veicolo è prioritario
+rispetto all'alias legacy. Il fallback all'alias vale solo in assenza di
+un ownerId non vuoto. Le prenotazioni su veicoli in trasferimento o inattivi
+sono rifiutate. I record storici che identificano il proprietario per email
+richiedono una migrazione al modello UID.
+
 I test riproducono le forme dei dati e l'ordine delle operazioni dei servizi
 dell'app nell'emulatore, senza eseguirne direttamente il codice React Native.
 
@@ -74,3 +89,10 @@ il rafforzamento lato server dei ruoli e delle operazioni di prenotazione,
 e la verifica delle transazioni con molteplici movimenti di magazzino.
 L'identità dei veicoli trasferiti col vecchio modello basato su email richiede
 una migrazione prima di poter attestare il flusso completo.
+
+La protezione delle prenotazioni rimane incrementale. Non costituisce una
+macchina a stati completa né un'autorizzazione server dell'intero processo.
+Non migra ruoli e riferimenti storici, non modifica la cancellazione delle
+prenotazioni o le regole delle altre collezioni. La gestione dei ruoli,
+l'integrità fine di proposte e messaggi (attuale modello ad array) e la
+coerenza con preventivi e interventi richiedono ulteriori interventi.
