@@ -1,6 +1,11 @@
 // index.web.js - Entry point per Web (Semplificato)
 import { registerRootComponent } from 'expo';
 import App from './App.web';
+import { isDemoMode } from './src/config/demoMode';
+import { installDemoContentSecurityPolicy } from './src/security/demoNetworkGuard';
+
+// Install browser-level restrictions before React mounts any app components.
+if (isDemoMode()) installDemoContentSecurityPolicy();
 
 // Registra l'app
 registerRootComponent(App);

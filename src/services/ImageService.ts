@@ -3,6 +3,8 @@ import * as ExpoImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import UploadService from './UploadService';
+import { isDemoMode } from '../config/demoMode';
+import { runWithDemoAssetGuard } from '../security/firebaseDemoGuards';
 
 interface ImageOptions {
     allowsEditing?: boolean;
@@ -229,52 +231,54 @@ export class ImageService {
             format?: 'jpeg' | 'png';
         } = {}
     ): Promise<PickedImage> {
-        const {
-            maxWidth = 1920,
-            maxHeight = 1080,
-            quality = 0.8,
-            format = 'jpeg',
-        } = options;
+        return runWithDemoAssetGuard(uri, async () => {
+            const {
+                maxWidth = 1920,
+                maxHeight = 1080,
+                quality = 0.8,
+                format = 'jpeg',
+            } = options;
 
-        try {
-            // Ottieni dimensioni originali
-            const originalInfo = await this.getImageInfo(uri);
+            try {
+                // Ottieni dimensioni originali
+                const originalInfo = await this.getImageInfo(uri);
 
-            // Calcola le nuove dimensioni mantenendo l'aspect ratio
-            const { width, height } = this.calculateDimensions(
-                originalInfo.width,
-                originalInfo.height,
-                maxWidth,
-                maxHeight
-            );
+                // Calcola le nuove dimensioni mantenendo l'aspect ratio
+                const { width, height } = this.calculateDimensions(
+                    originalInfo.width,
+                    originalInfo.height,
+                    maxWidth,
+                    maxHeight
+                );
 
-            // Manipola l'immagine
-            const manipResult = await ImageManipulator.manipulateAsync(
-                uri,
-                [{ resize: { width, height } }],
-                {
-                    compress: quality,
-                    format: format === 'png'
-                        ? ImageManipulator.SaveFormat.PNG
-                        : ImageManipulator.SaveFormat.JPEG,
-                }
-            );
+                // Manipola l'immagine
+                const manipResult = await ImageManipulator.manipulateAsync(
+                    uri,
+                    [{ resize: { width, height } }],
+                    {
+                        compress: quality,
+                        format: format === 'png'
+                            ? ImageManipulator.SaveFormat.PNG
+                            : ImageManipulator.SaveFormat.JPEG,
+                    }
+                );
 
-            return {
-                uri: manipResult.uri,
-                width: manipResult.width,
-                height: manipResult.height,
-                type: `image/${format}`,
-                fileName: `compressed_${Date.now()}.${format}`,
-            };
-        } catch (error) {
-            console.error('Errore compressione immagine:', error);
-            // In caso di errore, ritorna l'immagine originale
-            return {
-                uri,
-                fileName: `image_${Date.now()}.jpg`,
-            };
-        }
+                return {
+                    uri: manipResult.uri,
+                    width: manipResult.width,
+                    height: manipResult.height,
+                    type: `image/${format}`,
+                    fileName: `compressed_${Date.now()}.${format}`,
+                };
+            } catch (error) {
+                console.error('Errore compressione immagine:', error);
+                // In caso di errore, ritorna l'immagine originale
+                return {
+                    uri,
+                    fileName: `image_${Date.now()}.jpg`,
+                };
+            }
+        }, isDemoMode());
     }
 
     /**
@@ -386,31 +390,33 @@ export class ImageService {
      * Converti immagine in Base64
      */
     async imageToBase64(uri: string): Promise<string> {
-        try {
-            if (Platform.OS === 'web') {
-                const response = await fetch(uri);
-                const blob = await response.blob();
-                return new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => resolve(reader.result as string);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(blob);
-                });
-            } else {
-                // Per mobile, usa Expo FileSystem se necessario
-                // import * as FileSystem from 'expo-file-system';
-                // const base64 = await FileSystem.readAsStringAsync(uri, {
-                //   encoding: FileSystem.EncodingType.Base64,
-                // });
-                // return `data:image/jpeg;base64,${base64}`;
+        return runWithDemoAssetGuard(uri, async () => {
+            try {
+                if (Platform.OS === 'web') {
+                    const response = await fetch(uri);
+                    const blob = await response.blob();
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => resolve(reader.result as string);
+                        reader.onerror = reject;
+                        reader.readAsDataURL(blob);
+                    });
+                } else {
+                    // Per mobile, usa Expo FileSystem se necessario
+                    // import * as FileSystem from 'expo-file-system';
+                    // const base64 = await FileSystem.readAsStringAsync(uri, {
+                    //   encoding: FileSystem.EncodingType.Base64,
+                    // });
+                    // return `data:image/jpeg;base64,${base64}`;
 
-                // Per ora ritorna l'URI
+                    // Per ora ritorna l'URI
+                    return uri;
+                }
+            } catch (error) {
+                console.error('Errore conversione base64:', error);
                 return uri;
             }
-        } catch (error) {
-            console.error('Errore conversione base64:', error);
-            return uri;
-        }
+        }, isDemoMode());
     }
 
     /**

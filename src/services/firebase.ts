@@ -1,13 +1,18 @@
 // src/services/firebase.ts - Firebase 10.x per tutte le piattaforme
 import { Platform } from 'react-native';
-import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getAuth, Auth } from 'firebase/auth';
-import { getFirestore, Firestore } from 'firebase/firestore';
-import { getStorage, FirebaseStorage } from 'firebase/storage';
-import { getFunctions, Functions } from 'firebase/functions';
+import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, inMemoryPersistence, initializeAuth, Auth } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, Firestore } from 'firebase/firestore';
+import { connectStorageEmulator, getStorage, FirebaseStorage } from 'firebase/storage';
+import { connectFunctionsEmulator, getFunctions, Functions } from 'firebase/functions';
+import { isDemoMode } from '../config/demoMode';
+import { installDemoNetworkGuard } from '../security/demoNetworkGuard';
+
+const demoMode = isDemoMode();
+if (demoMode) installDemoNetworkGuard();
 
 // Configurazione Firebase
-const firebaseConfig = {
+const productionFirebaseConfig = {
     apiKey: "AIzaSyC-AmP6d3a_VVXJnCWVHB1WmU_wPHF0ISI",
     authDomain: "mymecanich.firebaseapp.com",
     projectId: "mymecanich",
@@ -15,6 +20,25 @@ const firebaseConfig = {
     messagingSenderId: "619020396283",
     appId: "1:619020396283:web:883f0ca48dce8c4d05b25e"
 };
+
+const demoFirebaseConfig = {
+    apiKey: 'demo-api-key',
+    authDomain: 'demo-mymechanic.firebaseapp.com',
+    projectId: 'demo-mymechanic',
+    storageBucket: 'demo-mymechanic.appspot.com',
+    messagingSenderId: '000000000000',
+    appId: '1:000000000000:web:demo',
+};
+const firebaseConfig = demoMode ? demoFirebaseConfig : productionFirebaseConfig;
+const demoEmulatorHost = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST ||
+    (Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1');
+const demoEmulatorAddress = demoEmulatorHost.includes(':') && !demoEmulatorHost.startsWith('[')
+    ? `[${demoEmulatorHost}]`
+    : demoEmulatorHost;
+
+if (demoMode && !['localhost', '127.0.0.1', '::1', '10.0.2.2'].includes(demoEmulatorHost)) {
+    throw new Error('Host emulatore non locale: modalità di collaudo interrotta.');
+}
 
 // Variabili globali
 let app: FirebaseApp;
@@ -25,23 +49,42 @@ let functions: Functions;
 
 // Inizializzazione
 try {
-    // Inizializza o recupera app esistente
-    if (!getApps().length) {
-        app = initializeApp(firebaseConfig);
+    // Demo and production use distinct Firebase app names and configurations.
+    const appName = demoMode ? 'mymecanich-test-locale' : '[DEFAULT]';
+    const existingApp = getApps().find((candidate) => candidate.name === appName);
+    if (!existingApp) {
+        app = demoMode ? initializeApp(firebaseConfig, appName) : initializeApp(firebaseConfig);
         console.log('🔥 Firebase App inizializzata');
     } else {
-        app = getApp();
+        app = existingApp;
         console.log('🔥 Firebase App esistente recuperata');
     }
 
-    // Inizializza Auth (Firebase 10.x gestisce automaticamente la persistenza)
-    auth = getAuth(app);
+    // Demo auth is memory-only so each app restart starts with no signed-in test user.
+    if (demoMode) {
+        try {
+            auth = initializeAuth(app, { persistence: inMemoryPersistence });
+        } catch (error: any) {
+            if (error?.code !== 'auth/already-initialized') throw error;
+            auth = getAuth(app);
+        }
+    } else {
+        auth = getAuth(app);
+    }
     console.log(`🔥 Firebase Auth inizializzato per ${Platform.OS}`);
 
     // Inizializza Firestore e Storage
     db = getFirestore(app);
     storage = getStorage(app);
     functions = getFunctions(app, 'europe-west1');
+
+    if (demoMode) {
+        // Never allow an SDK fallback to the production Firebase endpoints.
+        connectAuthEmulator(auth, `http://${demoEmulatorAddress}:9099`, { disableWarnings: true });
+        connectFirestoreEmulator(db, demoEmulatorHost, 8080);
+        connectStorageEmulator(storage, demoEmulatorHost, 9199);
+        connectFunctionsEmulator(functions, demoEmulatorHost, 5001);
+    }
 
     console.log(`✅ Firebase completamente inizializzato per ${Platform.OS}`);
 } catch (error) {
@@ -75,5 +118,6 @@ export const handleAuthError = (error: any): string => {
 export { app, auth, db, storage, functions };
 export const isWeb = Platform.OS === 'web';
 export const isMobile = Platform.OS !== 'web';
+export { demoMode };
 
 export default { app, auth, db, storage, functions, isFirebaseReady, handleAuthError, isWeb, isMobile };

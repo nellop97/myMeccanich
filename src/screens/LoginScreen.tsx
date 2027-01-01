@@ -17,6 +17,8 @@ import { Mail, Lock, Eye, EyeOff } from 'lucide-react-native';
 import { auth, db } from '../services/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { isDemoMode } from '../config/demoMode';
+import { isSyntheticDemoEmail } from '../security/firebaseDemoGuards';
 
 import { captureAuthenticatedSession, refreshAuthUser } from '../hooks/useAuth';
 
@@ -48,6 +50,8 @@ const LoginScreen = () => {
             newErrors.email = 'Email richiesta';
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             newErrors.email = 'Email non valida';
+        } else if (isDemoMode() && !isSyntheticDemoEmail(email.trim())) {
+            newErrors.email = 'Nel test locale usa un account sintetico @example.invalid';
         }
 
         if (!password) {

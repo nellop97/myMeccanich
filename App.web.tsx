@@ -13,6 +13,8 @@ import AppNavigator from './src/navigation/AppNavigator';
 
 // Finestre di showAlert e showPrompt
 import WebAlertHost from './src/components/WebAlertHost';
+import DemoModeBanner from './src/components/DemoModeBanner';
+import { isDemoMode } from './src/config/demoMode';
 
 // Import Theme Provider
 import { ThemeProvider } from './src/contexts/ThemeContext';
@@ -92,10 +94,13 @@ export default function App() {
     return (
         <SafeAreaProvider>
             <ThemeProvider>
-                <NavigationContainer>
-                    <AppNavigator />
-                </NavigationContainer>
-                <WebAlertHost />
+                <View style={{ flex: 1 }}>
+                    {isDemoMode() && <DemoModeBanner />}
+                    <NavigationContainer>
+                        <AppNavigator />
+                    </NavigationContainer>
+                    <WebAlertHost />
+                </View>
             </ThemeProvider>
         </SafeAreaProvider>
     );

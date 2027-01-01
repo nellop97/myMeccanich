@@ -2,6 +2,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isDemoMode } from '../config/demoMode';
 
 // Configurazione notifiche
 Notifications.setNotificationHandler({
@@ -73,6 +74,7 @@ export class NotificationService {
 
   // Ottieni token per notifiche push
   static async getPushToken(): Promise<string | null> {
+    if (isDemoMode()) return null;
     try {
       const token = await Notifications.getExpoPushTokenAsync();
       return token.data;
@@ -241,6 +243,7 @@ export class NotificationService {
     body: string,
     data?: any
   ) {
+    if (isDemoMode()) return null;
     const message = {
       to: expoPushToken,
       sound: 'default',
