@@ -18,7 +18,7 @@ Consegnare una versione affidabile, completa e adattiva per iOS, Android e Web/d
 
 | Elemento | Stato verificato |
 |---|---|
-| `main` | `b5490707795e76de946261138032c6b1e9a63cf4` — invariato |
+| `main` al checkpoint iniziale | `b5490707795e76de946261138032c6b1e9a63cf4`; superato dal merge autorizzato registrato in fondo al piano |
 | [`peppe/test-ready`](https://github.com/nellop97/myMeccanich/tree/peppe/test-ready) | HEAD `0e5823a145a24858a709e7d2473ba9e91ccf9ca7`; applicazione alla base `1598c69b0dd5292c9706cbe2e6bcbde1ebea763a` più commit documentale |
 | [Draft PR #26](https://github.com/nellop97/myMeccanich/pull/26) | Integrazione verso `main`, non mergiata |
 | [CI applicazione](https://github.com/nellop97/myMeccanich/actions/runs/53125867832) | SUCCESS sul commit `1598c69b`: installazione, TypeScript, lint, test e export web; 33 test applicativi |
@@ -161,8 +161,8 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 
 ### Prossimo sprint (ordine vincolante)
 
-- [ ] A1: recupero demo e fix cambio email/URI immagine, test e doc con npm 11.21.3.
-- [ ] A2: pubblicazione draft, review esatta, integrazione demo e suite combinate.
+- [x] A1: recupero demo e fix cambio email/URI immagine, test e doc con npm 11.21.3.
+- [x] A2: pubblicazione draft, review esatta, integrazione demo e suite combinate.
 - [ ] A3: smoke UI browser in CI, correzioni emerse; ripetere sullo SHA integrato.
 - [ ] A4: consegnare collaudo web, poi simulatori nativi con limiti dichiarati; raccogliere bug.
 - [ ] B1: in parallelo alla stabilizzazione demo, inventario contratti dati e permessi (solo analisi e fixture); pianificare B2/B3.
@@ -188,3 +188,15 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 - Le PR individuali #23, #24, #25 e #27 sono state chiuse come sostituite da #26; i loro cambiamenti sono già inclusi nell’integrazione consolidata.
 - L’owner ha autorizzato esplicitamente il merge su `main`. Il gate manuale resta distinto: smoke UI browser A3 e collaudo funzionale multipiattaforma A4 non sono attestati come completati. Nessun deploy di produzione è stato eseguito.
 - Prossimo lavoro: completare A3, consegnare ad Nello la guida `docs/AMBIENTE_TEST.md` per A4, registrare gli esiti e aggiornare roadmap #22 prima di segnare la release pronta.
+
+### Avanzamento locale 1 gennaio 2027 — smoke browser A3
+
+- A3 è stato implementato in questa copia di lavoro: Playwright avvia Expo Web demo con gli emulatori Auth/Firestore/Storage e controlla i viewport 375/1280 px, il banner, il form, il rifiuto di email non sintetiche, l'errore offline e l'assenza di richieste non loopback. Il pulsante di accesso espone ora ruolo e nome accessibile; l'errore di login resta visibile nel form oltre al toast.
+- Esito locale: **2/2 smoke browser verdi**, **47/47 test applicativi verdi**, typecheck PASS, lint **0 errori / 357 warning**. La [draft PR #34](https://github.com/nellop97/myMeccanich/pull/34) contiene A3 sullo SHA `6996caf43e0fac15c4d34dc5e56a469197febd47`, base `main` `0b27a3900b4ecb8706790b12f056645f1a494c9f`. La [CI remota 53193038992](https://github.com/nellop97/myMeccanich/actions/runs/53193038992) è verde, incluso lo step smoke browser. Review indipendente e integrazione restano pendenti. A3 è **In review**.
+- La cartella locale è un archivio senza `.git`; la pubblicazione è avvenuta tramite il repository GitHub collegato. A4 resta da eseguire da Nello con la guida `docs/AMBIENTE_TEST.md`; nessun collaudo nativo o deploy è attestato.
+
+### Avanzamento locale 1 gennaio 2027 — inventario B1
+
+- Creato [l'inventario dei contratti dati](CONTRATTI_DATI.md) nella [draft PR #35](https://github.com/nellop97/myMeccanich/pull/35): mappa collezioni, alias UID/email e `vehicleId/carId`, matrice accessi, query/indici da verificare e path Storage osservati. B1 è **In sviluppo**: analisi statica completata, verifiche query A/B/officina/guest con emulatori e decisioni sui DTO ancora da fare.
+- Rilievi prioritari per B2/B3: `users` consente list a ogni autenticato con `limit <= 20` e get a ogni meccanico; il proprietario può aggiornare `userType`. `vehicles` consente read a ogni autenticato. `invoice_templates` ha caller senza regole esplicite. Storage demo è permissivo per account sintetici e non è una policy di produzione. Questi punti richiedono PR separate e test emulatori prima di modificare le regole.
+- Ordine operativo: verificare CI e review indipendente di A3 sullo SHA esatto; completare B1 con prove query su fixture; preparare B2 privacy profili e B3 policy Storage; consegnare A4 solo da un ramo demo verificato. Il merge storico su `main` non attesta G1 o G4.
