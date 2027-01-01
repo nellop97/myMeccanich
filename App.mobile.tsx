@@ -13,6 +13,8 @@ import AppNavigator from './src/navigation/AppNavigator';
 
 // Import Theme Provider
 import { ThemeProvider } from './src/contexts/ThemeContext';
+import DemoModeBanner from './src/components/DemoModeBanner';
+import { isDemoMode } from './src/config/demoMode';
 
 // Loading Screen Component
 function LoadingScreen() {
@@ -90,9 +92,12 @@ export default function App() {
     return (
         <SafeAreaProvider>
             <ThemeProvider>
-                <NavigationContainer>
-                    <AppNavigator />
-                </NavigationContainer>
+                <View style={{ flex: 1 }}>
+                    {isDemoMode() && <DemoModeBanner />}
+                    <NavigationContainer>
+                        <AppNavigator />
+                    </NavigationContainer>
+                </View>
             </ThemeProvider>
         </SafeAreaProvider>
     );

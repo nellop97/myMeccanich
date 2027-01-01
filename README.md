@@ -1,50 +1,63 @@
-# Welcome to your Expo app 👋
+# MyMechanic
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Applicazione multipiattaforma per la gestione dei veicoli, delle manutenzioni e del lavoro in officina.
+Condivide il codice React Native/Expo tra iOS, Android e web; Firebase gestisce autenticazione, Firestore e Storage.
 
-## Get started
+## Avvio in sviluppo
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Prerequisiti: Node.js 22 (almeno 22.9.0), npm 11.21.3. Usare la stessa versione di npm della CI per garantire la compatibilità del lockfile. Per le build native servono Android Studio e/o Xcode (iOS su macOS).
 
 ```bash
-npm run reset-project
+npm install --global npm@11.21.3
+npm ci
+npm start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Per una piattaforma specifica:
 
-## Learn more
+```bash
+npx expo start --web
+npm run android
+npm run ios
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Per le funzioni native si usa una development build compatibile con le dipendenze del progetto.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Struttura
 
-## Join the community
+- `index.js` / `App.mobile.tsx` — avvio iOS e Android.
+- `index.web.js` / `App.web.tsx` — avvio web.
+- `src/navigation/` — navigazione e accesso alle aree proprietario/meccanico.
+- `src/screens/user/` e `src/screens/mechanic/` — schermate per ruolo.
+- `src/components/`, `src/contexts/` — componenti e temi condivisi.
+- `src/hooks/`, `src/store/`, `src/services/`, `src/types/` — logica, stato, accesso dati e contratti.
+- `scripts/firebase.rules` e `firestore.indexes.json` — regole e indici Firestore.
+- `functions/` — Cloud Functions con dipendenze e build separate.
 
-Join our community of developers creating universal apps.
+La navigazione usa React Navigation, non Expo Router.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Controlli di qualità
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build:web
+```
+
+Il typecheck e il lint verificano il codice dell'app, inclusi gli entry point mobile e web; il lint include anche i test. Gli avvisi ESLint preesistenti non bloccano questa prima baseline, mentre gli errori fanno fallire il controllo.
+
+I test unitari iniziali verificano i calcoli economici degli interventi, il calendario e le statistiche delle fatture. Usano il test runner integrato in Node.js 22, senza dipendenze aggiuntive.
+
+GitHub Actions esegue questi controlli e compila il bundle web nelle pull request. L'export è locale in `dist/`, non effettua alcuna pubblicazione. La CI non avvia l'app, non richiede credenziali Firebase e non pubblica o modifica dati. I test su dispositivi reali, i test di integrazione e i controlli delle Cloud Functions non fanno ancora parte di questo workflow.
+
+Per una verifica manuale multipiattaforma, provare almeno login/logout, navigazione proprietario/officina, temi chiaro/scuro, ridimensionamento web (375, 768, 1024 e 1440 px), rotazione mobile e navigazione tramite tastiera.
+
+## Firebase e script amministrativi
+
+Il progetto contiene configurazioni e strumenti amministrativi separati dall'app. Non aggiungere nel repository credenziali private o chiavi di servizio.
+
+`tsconfig.app.json` verifica solo l'app: gli script in `scripts/` e il progetto `functions/` richiedono un ambiente di verifica dedicato e non sono lanciati dalla CI.
+
+Per maggiori informazioni: [configurazione Firestore](FIRESTORE_SETUP.md) e [regole Firebase](FIREBASE_RULES_DEPLOY.md).
+Prima di qualsiasi migrazione, deploy o test che accede ai servizi Firebase, verificare esplicitamente l'ambiente di destinazione e usare un ambiente di test, non la produzione.

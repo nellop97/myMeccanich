@@ -1,13 +1,15 @@
-// app.config.js - CONFIGURAZIONE CORRETTA
+// Set MYMECHANIC_TEST_MODE=1 only for the isolated emulator build.
+const demoMode = process.env.MYMECHANIC_TEST_MODE === '1';
+
 module.exports = {
     expo: {
-        name: "MyMechanic",
-        slug: "MyMechanic",
+        name: demoMode ? "MyMechanic Test Locale" : "MyMechanic",
+        slug: demoMode ? "mymecanich-test-locale" : "MyMechanic",
         version: "1.0.0",
         orientation: "portrait",
         icon: "./assets/icon.png",
         userInterfaceStyle: "automatic",
-        scheme: "mymechanic",
+        scheme: demoMode ? "mymechanic-test" : "mymechanic",
         splash: {
             image: "./assets/splash.png",
             resizeMode: "contain",
@@ -17,10 +19,10 @@ module.exports = {
         ios: {
             supportsTablet: true,
             // IMPORTANTE: Deve coincidere con GoogleService-Info.plist
-            bundleIdentifier: "com.mymeccanich.com", // CAMBIATO per matching Firebase
+            bundleIdentifier: demoMode ? "com.mymechanic.test" : "com.mymeccanich.com",
             buildNumber: "1",
-            googleServicesFile: "./GoogleService-Info.plist",
-            associatedDomains: ["applinks:mymechanic.com"],
+            ...(demoMode ? {} : { googleServicesFile: "./GoogleService-Info.plist" }),
+            ...(demoMode ? {} : { associatedDomains: ["applinks:mymechanic.com"] }),
             infoPlist: {
                 NSCameraUsageDescription: "L'app ha bisogno di accedere alla fotocamera per scattare foto dei veicoli e documenti.",
                 NSPhotoLibraryUsageDescription: "L'app ha bisogno di accedere alla libreria foto per selezionare immagini dei veicoli.",
@@ -38,9 +40,9 @@ module.exports = {
                 backgroundColor: "#FFFFFF",
             },
             // Mantieni consistency tra le piattaforme
-            package: "com.mymechanic.app",
+            package: demoMode ? "com.mymechanic.test" : "com.mymechanic.app",
             versionCode: 1,
-            googleServicesFile: "./google-services.json",
+            ...(demoMode ? {} : { googleServicesFile: "./google-services.json" }),
             permissions: [
                 "CAMERA",
                 "READ_EXTERNAL_STORAGE",
@@ -50,14 +52,14 @@ module.exports = {
                 "VIBRATE",
                 "RECEIVE_BOOT_COMPLETED",
             ],
-            intentFilters: [
+            ...(demoMode ? {} : { intentFilters: [
                 {
                     action: "VIEW",
                     autoVerify: true,
                     data: [{ scheme: "https", host: "mymechanic.com" }],
                     category: ["BROWSABLE", "DEFAULT"],
                 },
-            ],
+            ] }),
         },
         web: {
             favicon: "./assets/favicon.png",
@@ -109,10 +111,11 @@ module.exports = {
             ],
         ],
         extra: {
-            eas: {
+            demoMode,
+            ...(demoMode ? {} : { eas: {
                 // Usa l'ID corretto del tuo progetto EAS
                 projectId: "c9c73115-5bec-49d5-b7ab-ab89a90252db",
-            },
+            } }),
         },
     },
 };

@@ -42,16 +42,14 @@ import {
 import { FAB, Chip, ProgressBar } from 'react-native-paper';
 import { useAppThemeManager } from '../../hooks/useTheme';
 import { useUserData } from '../../hooks/useUserData';
-import { db, auth } from '../../services/firebase';
+import { db, auth, storage } from '../../services/firebase';
 import { collection, addDoc, deleteDoc, doc, query, where, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { getStorage, ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import {
     UniversalImagePicker,
     UniversalDatePicker,
     UniversalDocumentPicker,
 } from '../../components';
-
-const storage = getStorage();
 
 interface Document {
   id: string;

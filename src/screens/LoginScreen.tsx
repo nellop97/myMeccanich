@@ -17,16 +17,16 @@ import { Mail, Lock, Eye, EyeOff } from 'lucide-react-native';
 import { auth, db } from '../services/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { isDemoMode } from '../config/demoMode';
+import { isSyntheticDemoEmail } from '../security/firebaseDemoGuards';
 
-// Store
-import { useStore } from '../store';
+import { captureAuthenticatedSession, refreshAuthUser } from '../hooks/useAuth';
 
 // Toast Component
 import Toast from '../components/Toast';
 
 const LoginScreen = () => {
     const navigation = useNavigation();
-    const { setUser } = useStore();
 
     // Stati
     const [email, setEmail] = useState('');
@@ -50,6 +50,8 @@ const LoginScreen = () => {
             newErrors.email = 'Email richiesta';
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             newErrors.email = 'Email non valida';
+        } else if (isDemoMode() && !isSyntheticDemoEmail(email.trim())) {
+            newErrors.email = 'Nel test locale usa un account sintetico @example.invalid';
         }
 
         if (!password) {
@@ -88,11 +90,13 @@ const LoginScreen = () => {
             );
 
             const userId = userCredential.user.uid;
+            const session = captureAuthenticatedSession(userId);
             console.log('✅ Login Firebase Auth riuscito:', userId);
 
             // 2. Recupera dati utente da Firestore
             const userDocRef = doc(db, 'users', userId);
             const userDocSnap = await getDoc(userDocRef);
+            session.assertCurrent();
 
             if (!userDocSnap.exists()) {
                 throw new Error('Profilo utente non trovato');
@@ -110,50 +114,9 @@ const LoginScreen = () => {
                 lastLoginAt: serverTimestamp(),
             });
 
-            // 4. Determina tipo utente
-            const isMechanic =
-                userData.userType === 'mechanic' ||
-                userData.role === 'mechanic';
-
-            console.log('👤 Tipo utente determinato:', {
-                isMechanic,
-                userType: userData.userType,
-                role: userData.role,
-            });
-
-            // 5. AGGIORNA STORE IMMEDIATAMENTE
-            const storeData = {
-                id: userId,
-                uid: userId,
-                name: userData.name || `${userData.firstName} ${userData.lastName}`,
-                email: userData.email,
-                firstName: userData.firstName,
-                lastName: userData.lastName,
-                isLoggedIn: true,
-                isMechanic,
-                userType: userData.userType,
-                role: userData.role,
-                phoneNumber: userData.phone || undefined,
-                emailVerified: userData.emailVerified || false,
-                loginProvider: userData.loginProvider || 'email',
-                profileComplete: userData.profileComplete || false,
-
-                // Dati specifici per meccanico
-                ...(isMechanic && {
-                    workshopName: userData.workshopName || undefined,
-                    workshopAddress: userData.address || undefined,
-                    vatNumber: userData.vatNumber || undefined,
-                    mechanicLicense: userData.mechanicLicense || undefined,
-                    rating: userData.rating ?? 0,
-                    reviewsCount: userData.reviewsCount ?? 0,
-                    verified: userData.verified ?? false,
-                }),
-
-                address: userData.address || undefined,
-                photoURL: userData.photoURL || undefined,
-            };
-
-            setUser(storeData);
+            if (!session.isCurrent()) return;
+            // Il profilo viene pubblicato solo dalla sorgente auth condivisa.
+            await refreshAuthUser();
             console.log('✅ Login completato, redirect automatico...');
 
             // 🆕 MOSTRA TOAST DI SUCCESSO (opzionale)

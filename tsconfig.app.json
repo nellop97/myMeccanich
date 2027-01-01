@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["App.mobile.tsx", "App.web.tsx", "src/**/*.ts", "src/**/*.tsx"]
+}

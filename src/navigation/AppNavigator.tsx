@@ -6,8 +6,10 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { View, Text, StyleSheet, ActivityIndicator, ScrollView, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useMechanicTheme } from '../screens/mechanic/mechanicTheme';
+import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useStore } from '../store';
 import { useAuthSync } from '../hooks/useAuthSync';
 
@@ -25,6 +27,8 @@ import HomeScreen from '../screens/user/HomeScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import CarDetailScreen from '../screens/user/CarDetailScreen';
 import AddVehicleScreen from '../screens/user/AddVehicleScreen';
+import EditVehicleScreen from '../screens/user/EditVehicleScreen';
+import { resolveVehicleRoute } from '../utils/vehicleEdit';
 import VehicleListScreen from '../screens/user/VehicleListScreen';
 import CarsListScreen from '../screens/user/CarsListScreen';
 import MaintenanceHistoryScreen from '../screens/user/MaintenanceHistoryScreen';
@@ -32,7 +36,6 @@ import AddMaintenanceScreen from '../screens/user/AddMaintenanceScreen';
 import MaintenanceDetailScreen from '../screens/user/MaintenanceDetailScreen';
 import FuelTrackingScreen from '../screens/user/FuelTrackingScreen';
 import ExpenseTrackerScreen from '../screens/user/ExpenseTrackerScreen';
-import CarExpensesScreen from '../screens/user/CarExpensesScreen';
 import OwnershipTransferScreen from '../screens/user/OwnershipTransferScreen';
 import AddFuelScreen from '../screens/user/AddFuelScreen';
 import AddExpenseScreen from '../screens/user/AddExpenseScreen';
@@ -107,7 +110,7 @@ export type RootStackParamList = {
     Main: undefined;
 
     // Vehicle Management
-    AddVehicle: undefined;
+    AddVehicle: { vehicleId: string } | undefined;
     CarDetail: { carId: string };
     VehicleList: undefined;
     CarsList: undefined;
@@ -251,22 +254,57 @@ function AuthNavigator() {
 }
 
 // ============================================
-// PLACEHOLDER COMPONENT
+// FUNZIONALITÀ NON ANCORA DISPONIBILI
 // ============================================
-const PlaceholderScreen = ({ route }: any) => {
+const unavailableFeatureTitles: Partial<Record<keyof RootStackParamList, string>> = {
+    InvoiceDetail: 'Dettaglio fattura',
+    InvoicesList: 'Elenco fatture',
+    InvoiceTemplates: 'Template fatture',
+    InvoiceReports: 'Report fatturazione',
+    CreateQuote: 'Crea preventivo',
+    AddDocument: 'Aggiungi documento',
+    EditMaintenance: 'Modifica manutenzione',
+    ExpenseDetail: 'Dettaglio spesa',
+    ExpenseAnalytics: 'Analisi spese',
+    WorkshopDetail: 'Dettaglio officina',
+};
+
+const PlaceholderScreen = ({ route, navigation }: any) => {
+    const theme = useMechanicTheme();
+    const isMechanic = useStore((state) => state.user?.isMechanic);
+    const title = unavailableFeatureTitles[route.name as keyof RootStackParamList] ?? 'Funzionalità';
+
     return (
-        <View style={styles.placeholder}>
-            <Text style={styles.placeholderTitle}>🚧 In Sviluppo</Text>
-            <Text style={styles.placeholderText}>
-                Schermata: {route.name}
-            </Text>
-            {route.params && (
-                <Text style={styles.placeholderParams}>
-                    Parametri: {JSON.stringify(route.params, null, 2)}
+        <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+            <ScrollView contentContainerStyle={styles.placeholder}>
+                <Text accessibilityRole="header" style={[styles.placeholderTitle, { color: theme.text }]}>
+                    {title}
                 </Text>
-            )}
-        </View>
+                <Text style={[styles.placeholderText, { color: theme.textSecondary }]}>
+                    Questa funzionalità non è ancora disponibile.
+                </Text>
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    style={[styles.placeholderBackButton, { backgroundColor: theme.primaryDark }]}
+                    onPress={() => {
+                        if (navigation.canGoBack()) navigation.goBack();
+                        else navigation.navigate(isMechanic ? 'HomeMechanic' : 'Home');
+                    }}
+                >
+                    <Text style={[styles.placeholderBackText, { color: theme.onPrimary }]}>Torna indietro</Text>
+                </TouchableOpacity>
+            </ScrollView>
+        </SafeAreaView>
     );
+};
+
+// Preserva l'entrata legacy CarDetail -> AddVehicle({ vehicleId }) senza
+// riutilizzare il wizard di creazione, anche se i parametri sono malformati.
+const GuardedAddVehicleScreen = ({ route }: NativeStackScreenProps<RootStackParamList, 'AddVehicle'>) => {
+    const resolved = resolveVehicleRoute(route.params);
+    if (resolved.mode === 'add') return <AddVehicleScreen />;
+    const vehicleId = resolved.mode === 'edit' ? resolved.vehicleId : null;
+    return <EditVehicleScreen key={vehicleId ?? 'invalid-vehicle'} vehicleId={vehicleId} />;
 };
 
 // ============================================
@@ -612,7 +650,7 @@ export default function AppNavigator() {
                     {/* Vehicle Management */}
                     <Stack.Screen
                         name="AddVehicle"
-                        component={AddVehicleScreen}
+                        component={GuardedAddVehicleScreen}
                         options={{
                             title: 'Aggiungi Veicolo',
                             headerShown: false,
@@ -716,7 +754,7 @@ export default function AppNavigator() {
 
                     <Stack.Screen
                         name="CarExpenses"
-                        component={CarExpensesScreen}
+                        component={ExpenseTrackerScreen}
                         options={{
                             title: 'Spese Veicolo',
                             headerShown: false,
@@ -980,32 +1018,32 @@ const styles = StyleSheet.create({
         fontWeight: '500',
     },
     placeholder: {
-        flex: 1,
+        flexGrow: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        padding: 20,
-        backgroundColor: '#F8FAFC',
+        padding: 24,
+        gap: 16,
     },
     placeholderTitle: {
-        fontSize: 32,
+        fontSize: 24,
         fontWeight: '700',
-        color: '#0F172A',
-        marginBottom: 16,
+        textAlign: 'center',
     },
     placeholderText: {
-        fontSize: 18,
-        fontWeight: '600',
-        color: '#64748B',
-        marginBottom: 8,
+        fontSize: 16,
+        textAlign: 'center',
     },
-    placeholderParams: {
-        fontSize: 14,
-        color: '#94A3B8',
-        fontFamily: 'monospace',
-        marginTop: 16,
-        padding: 12,
-        backgroundColor: '#F1F5F9',
-        borderRadius: 8,
-        maxWidth: '90%',
+    placeholderBackButton: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: 48,
+        paddingHorizontal: 24,
+        paddingVertical: 12,
+        borderRadius: 12,
+    },
+    placeholderBackText: {
+        fontSize: 16,
+        fontWeight: '600',
+        textAlign: 'center',
     },
 });

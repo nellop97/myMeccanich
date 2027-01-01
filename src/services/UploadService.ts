@@ -9,6 +9,8 @@ import {
 } from 'firebase/storage';
 import { storage } from './firebase';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { isDemoMode } from '../config/demoMode';
+import { assertDemoAssetUriAllowed, runWithDemoAssetGuard } from '../security/firebaseDemoGuards';
 
 interface UploadOptions {
     path: string;
@@ -47,30 +49,32 @@ export class UploadService {
             quality?: number;
         } = {}
     ): Promise<string> {
-        const { maxWidth = 1920, maxHeight = 1080, quality = 0.8 } = options;
+        return runWithDemoAssetGuard(uri, async () => {
+            const { maxWidth = 1920, maxHeight = 1080, quality = 0.8 } = options;
 
-        try {
-            const manipResult = await ImageManipulator.manipulateAsync(
-                uri,
-                [
-                    {
-                        resize: {
-                            width: maxWidth,
-                            height: maxHeight,
+            try {
+                const manipResult = await ImageManipulator.manipulateAsync(
+                    uri,
+                    [
+                        {
+                            resize: {
+                                width: maxWidth,
+                                height: maxHeight,
+                            },
                         },
-                    },
-                ],
-                {
-                    compress: quality,
-                    format: ImageManipulator.SaveFormat.JPEG,
-                }
-            );
+                    ],
+                    {
+                        compress: quality,
+                        format: ImageManipulator.SaveFormat.JPEG,
+                    }
+                );
 
-            return manipResult.uri;
-        } catch (error) {
-            console.error('Errore compressione immagine:', error);
-            return uri; // Ritorna l'URI originale in caso di errore
-        }
+                return manipResult.uri;
+            } catch (error) {
+                console.error('Errore compressione immagine:', error);
+                return uri; // Ritorna l'URI originale in caso di errore
+            }
+        }, isDemoMode());
     }
 
     /**
@@ -80,6 +84,8 @@ export class UploadService {
         uri: string,
         options: UploadOptions
     ): Promise<UploadResult> {
+        assertDemoAssetUriAllowed(uri, isDemoMode());
+
         const {
             path,
             onProgress,
@@ -157,6 +163,7 @@ export class UploadService {
         uri: string,
         options: UploadOptions
     ): Promise<UploadResult> {
+        assertDemoAssetUriAllowed(uri, isDemoMode());
         const { path, onProgress } = options;
 
         try {
@@ -301,6 +308,7 @@ export class UploadService {
      * Converti URI in Blob
      */
     private async uriToBlob(uri: string): Promise<Blob> {
+        assertDemoAssetUriAllowed(uri, isDemoMode());
         const response = await fetch(uri);
         return response.blob();
     }

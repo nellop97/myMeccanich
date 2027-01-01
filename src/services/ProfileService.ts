@@ -25,6 +25,8 @@ import {
 } from 'firebase/auth';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, auth, storage } from './firebase';
+import { isDemoMode } from '../config/demoMode';
+import { runWithDemoAssetGuard, runWithDemoEmailGuard } from '../security/firebaseDemoGuards';
 
 export interface ProfileData {
     firstName: string;
@@ -125,40 +127,42 @@ class ProfileService {
         const user = auth.currentUser;
         if (!user) throw new Error('Utente non autenticato');
 
-        try {
-            // Converti URI in Blob
-            const response = await fetch(uri);
-            const blob = await response.blob();
+        return runWithDemoAssetGuard(uri, async () => {
+            try {
+                // Converti URI in Blob
+                const response = await fetch(uri);
+                const blob = await response.blob();
 
-            // Crea riferimento storage
-            const filename = `profile_${user.uid}_${Date.now()}.jpg`;
-            const storageRef = ref(storage, `profile_photos/${filename}`);
+                // Crea riferimento storage
+                const filename = `profile_${user.uid}_${Date.now()}.jpg`;
+                const storageRef = ref(storage, `profile_photos/${filename}`);
 
-            // Upload
-            const metadata = {
-                contentType: mimeType,
-                customMetadata: {
-                    userId: user.uid,
-                    uploadedAt: new Date().toISOString(),
-                },
-            };
+                // Upload
+                const metadata = {
+                    contentType: mimeType,
+                    customMetadata: {
+                        userId: user.uid,
+                        uploadedAt: new Date().toISOString(),
+                    },
+                };
 
-            await uploadBytes(storageRef, blob, metadata);
-            const downloadURL = await getDownloadURL(storageRef);
+                await uploadBytes(storageRef, blob, metadata);
+                const downloadURL = await getDownloadURL(storageRef);
 
-            // Aggiorna profilo
-            await this.updateProfile({ photoURL: downloadURL });
+                // Aggiorna profilo
+                await this.updateProfile({ photoURL: downloadURL });
 
-            // Aggiorna Firebase Auth
-            await updateAuthProfile(user, {
-                photoURL: downloadURL,
-            });
+                // Aggiorna Firebase Auth
+                await updateAuthProfile(user, {
+                    photoURL: downloadURL,
+                });
 
-            return downloadURL;
-        } catch (error) {
-            console.error('Errore upload foto profilo:', error);
-            throw new Error('Impossibile caricare la foto del profilo');
-        }
+                return downloadURL;
+            } catch (error) {
+                console.error('Errore upload foto profilo:', error);
+                throw new Error('Impossibile caricare la foto del profilo');
+            }
+        }, isDemoMode());
     }
 
     /**
@@ -198,18 +202,24 @@ class ProfileService {
         const user = auth.currentUser;
         if (!user || !user.email) throw new Error('Utente non autenticato');
 
-        // Riautentica
-        const credential = EmailAuthProvider.credential(user.email, currentPassword);
-        await reauthenticateWithCredential(user, credential);
+        const demoMode = isDemoMode();
+        const emailToUse = demoMode ? newEmail.trim() : newEmail;
 
-        // Cambia email
-        await updateEmail(user, newEmail);
+        // The entire side-effecting sequence stays behind this validation.
+        return runWithDemoEmailGuard(emailToUse, async () => {
+            // Riautentica
+            const credential = EmailAuthProvider.credential(user.email!, currentPassword);
+            await reauthenticateWithCredential(user, credential);
 
-        // Aggiorna Firestore
-        await updateDoc(doc(db, 'users', user.uid), {
-            email: newEmail,
-            updatedAt: serverTimestamp(),
-        });
+            // Cambia email
+            await updateEmail(user, emailToUse);
+
+            // Aggiorna Firestore
+            await updateDoc(doc(db, 'users', user.uid), {
+                email: emailToUse,
+                updatedAt: serverTimestamp(),
+            });
+        }, demoMode);
     }
 
     /**

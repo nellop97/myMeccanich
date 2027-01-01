@@ -1,17 +1,23 @@
 // index.web.js - Entry point per Web (Semplificato)
 import { registerRootComponent } from 'expo';
 import App from './App.web';
+import { isDemoMode } from './src/config/demoMode';
+import { installDemoContentSecurityPolicy } from './src/security/demoNetworkGuard';
+
+// Install browser-level restrictions before React mounts any app components.
+if (isDemoMode()) installDemoContentSecurityPolicy();
 
 // Registra l'app
 registerRootComponent(App);
 
 // Setup web
 if (typeof document !== 'undefined') {
-    // Previeni zoom su mobile web
-    const metaViewport = document.createElement('meta');
-    metaViewport.name = 'viewport';
-    metaViewport.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
-    document.head.appendChild(metaViewport);
+    // Mantieni lo zoom accessibile e riusa l'eventuale meta viewport di Expo.
+    const existingViewport = document.querySelector('meta[name="viewport"]');
+    const metaViewport = existingViewport || document.createElement('meta');
+    metaViewport.setAttribute('name', 'viewport');
+    metaViewport.setAttribute('content', 'width=device-width, initial-scale=1');
+    if (!existingViewport) document.head.appendChild(metaViewport);
 
     // Stili base
     const style = document.createElement('style');

@@ -1,4 +1,5 @@
 // src/hooks/useUserData.ts - Hook per gestire i dati utente da Firebase
+import { captureUserSession } from '../security/sessionGuard';
 import { useState, useEffect, useCallback } from 'react';
 import { 
   collection, 
@@ -9,11 +10,13 @@ import {
   getDocs, 
   onSnapshot,
   doc,
-  getDoc 
+  getDoc,
+  Timestamp
 } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { useUser } from './useAuthSync';
 import { useStore } from '../store';
+import { selectVehicleExpenseRecords } from '../utils/expenseData';
 
 // Interfacce TypeScript
 export interface Vehicle {
@@ -111,13 +114,19 @@ export const useUserData = () => {
   const [recentMaintenance, setRecentMaintenance] = useState<MaintenanceRecord[]>([]);
   const [upcomingReminders, setUpcomingReminders] = useState<Reminder[]>([]);
   const [recentFuelRecords, setRecentFuelRecords] = useState<FuelRecord[]>([]);
-  const [recentExpenses, setRecentExpenses] = useState<Expense[]>([]);
+  const [expensesState, setExpensesState] = useState<{
+    records: Expense[];
+    isCurrent: () => boolean;
+  } | null>(null);
+  const recentExpenses = expensesState?.isCurrent() ? expensesState.records : [];
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Recupera tutti i veicoli dell'utente
   const fetchVehicles = useCallback(async () => {
+    const session = captureUserSession();
+    if (!session.isCurrent() || session.uid !== authUser?.uid) return [];
     if (!authUser?.uid) {
       console.log('🚫 [useUserData] fetchVehicles: authUser.uid mancante');
       return [];
@@ -134,10 +143,11 @@ export const useUserData = () => {
       );
       
       const snapshot = await getDocs(vehiclesQuery);
+      if (!session.isCurrent()) return [];
       console.log('📊 [useUserData] fetchVehicles: Query completata, documenti trovati:', snapshot.size);
       
       const vehiclesData = snapshot.docs.map(doc => {
-        const data = { id: doc.id, ...doc.data() };
+        const data = { ...doc.data(), id: doc.id };
         console.log('🚗 [useUserData] fetchVehicles: Documento veicolo:', data);
         return data;
       }) as Vehicle[];
@@ -158,6 +168,8 @@ export const useUserData = () => {
 
   // Recupera manutenzioni recenti
   const fetchRecentMaintenance = useCallback(async (vehicleIds: string[]) => {
+    const session = captureUserSession();
+    if (!session.isCurrent()) return [];
     if (vehicleIds.length === 0) {
       console.log('🚫 [useUserData] fetchRecentMaintenance: Nessun veicolo fornito');
       return [];
@@ -191,6 +203,7 @@ export const useUserData = () => {
         );
         
         const snapshot = await getDocs(maintenanceQuery);
+        if (!session.isCurrent()) return [];
         console.log('📊 [useUserData] fetchRecentMaintenance: Batch query completata, documenti:', snapshot.size);
         
         const maintenanceData = snapshot.docs.map(doc => {
@@ -227,6 +240,8 @@ export const useUserData = () => {
 
   // Recupera promemoria imminenti
   const fetchUpcomingReminders = useCallback(async () => {
+    const session = captureUserSession();
+    if (!session.isCurrent() || session.uid !== authUser?.uid) return [];
     if (!authUser?.uid) return [];
 
     try {
@@ -239,6 +254,7 @@ export const useUserData = () => {
       );
       
       const snapshot = await getDocs(remindersQuery);
+      if (!session.isCurrent()) return [];
       const remindersData = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
@@ -254,6 +270,8 @@ export const useUserData = () => {
 
   // Recupera record carburante recenti
   const fetchRecentFuelRecords = useCallback(async (vehicleIds: string[]) => {
+    const session = captureUserSession();
+    if (!session.isCurrent()) return [];
     if (vehicleIds.length === 0) return [];
 
     try {
@@ -271,6 +289,7 @@ export const useUserData = () => {
         );
         
         const snapshot = await getDocs(fuelQuery);
+        if (!session.isCurrent()) return [];
         const fuelData = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -295,51 +314,55 @@ export const useUserData = () => {
     }
   }, []);
 
-  // Recupera spese recenti
+  // Recupera spese recenti, comprese quelle legacy con carId e date ISO.
   const fetchRecentExpenses = useCallback(async (vehicleIds: string[]) => {
-    if (vehicleIds.length === 0) return [];
+    const session = captureUserSession();
+    const uid = session.uid;
+    if (!uid || !session.isCurrent() || uid !== authUser?.uid) return [];
+    if (vehicleIds.length === 0) {
+      setExpensesState(null);
+      return [];
+    }
 
     try {
-      const batchSize = 10;
-      let allExpenses: Expense[] = [];
+      // La query per utente è compatibile con le regole Firestore. Filtrare e
+      // ordinare in memoria evita di perdere carId legacy e date miste.
+      const expensesQuery = query(
+        collection(db, 'expenses'),
+        where('userId', '==', uid)
+      );
+      const snapshot = await getDocs(expensesQuery);
+      if (!session.isCurrent()) return [];
 
-      for (let i = 0; i < vehicleIds.length; i += batchSize) {
-        const batch = vehicleIds.slice(i, i + batchSize);
-        
-        const expensesQuery = query(
-          collection(db, 'expenses'),
-          where('vehicleId', 'in', batch),
-          orderBy('date', 'desc'),
-          limit(5)
-        );
-        
-        const snapshot = await getDocs(expensesQuery);
-        const expensesData = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        })) as Expense[];
-        
-        allExpenses = [...allExpenses, ...expensesData];
-      }
-
-      // Ordina per data
-      allExpenses.sort((a, b) => {
-        const dateA = a.date?.toDate?.() || new Date(0);
-        const dateB = b.date?.toDate?.() || new Date(0);
-        return dateB.getTime() - dateA.getTime();
-      });
-
-      const recentData = allExpenses.slice(0, 5);
-      setRecentExpenses(recentData);
+      const recentData = selectVehicleExpenseRecords(
+        snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })),
+        uid,
+        vehicleIds,
+      ).slice(0, 5).map(expense => ({
+        id: expense.id,
+        vehicleId: expense.vehicleId,
+        category: expense.category,
+        description: expense.description,
+        amount: expense.amount,
+        date: Timestamp.fromDate(expense.date),
+        notes: expense.notes,
+        ownerId: expense.ownerId,
+        createdAt: expense.createdAt,
+      }));
+      setExpensesState({ records: recentData, isCurrent: session.isCurrent });
       return recentData;
     } catch (error: any) {
+      if (!session.isCurrent()) return [];
+      setExpensesState(null);
       console.error('❌ Errore nel recupero spese:', error);
       return [];
     }
-  }, []);
+  }, [authUser?.uid]);
 
   // Funzione principale per caricare tutti i dati
   const fetchAllUserData = useCallback(async () => {
+    const session = captureUserSession();
+    if (!session.isCurrent() || session.uid !== authUser?.uid) return;
     if (!authUser?.uid || !isAuthenticated) {
       console.log('🚫 [useUserData] fetchAllUserData: Utente non autenticato o UID mancante');
       console.log('  - authUser?.uid:', authUser?.uid);
@@ -356,6 +379,7 @@ export const useUserData = () => {
       // 1. Prima carica i veicoli
       console.log('📝 [useUserData] fetchAllUserData: Passo 1 - Caricamento veicoli');
       const vehiclesData = await fetchVehicles();
+      if (!session.isCurrent()) return;
       const vehicleIds = vehiclesData.map(v => v.id);
       console.log('🚗 [useUserData] fetchAllUserData: Veicoli caricati:', vehicleIds);
 
@@ -369,6 +393,7 @@ export const useUserData = () => {
       ];
 
       const results = await Promise.all(promises);
+      if (!session.isCurrent()) return;
       console.log('✅ [useUserData] fetchAllUserData: Dati paralleli completati:', {
         maintenance: results[0]?.length || 0,
         reminders: results[1]?.length || 0,
@@ -378,11 +403,12 @@ export const useUserData = () => {
 
       console.log('🎉 [useUserData] fetchAllUserData: COMPLETATO con successo!');
     } catch (error: any) {
+      if (!session.isCurrent()) return;
       console.error('❌ [useUserData] fetchAllUserData: ERRORE generale:', error);
       console.error('❌ [useUserData] fetchAllUserData: Stack trace:', error.stack);
       setError(error.message || 'Errore nel caricamento dei dati');
     } finally {
-      setLoading(false);
+      if (session.isCurrent()) setLoading(false);
       console.log('🏁 [useUserData] fetchAllUserData: Loading = false');
     }
   }, [
@@ -411,7 +437,7 @@ export const useUserData = () => {
       setRecentMaintenance([]);
       setUpcomingReminders([]);
       setRecentFuelRecords([]);
-      setRecentExpenses([]);
+      setExpensesState(null);
       setLoading(false);
       setError(null);
     }
@@ -436,7 +462,7 @@ export const useUserData = () => {
     totalMileage: vehicles.reduce((sum, v) => sum + (v.currentMileage || 0), 0),
     totalMaintenanceCost: recentMaintenance.reduce((sum, m) => sum + (m.cost || 0), 0),
     totalFuelCost: recentFuelRecords.reduce((sum, f) => sum + (f.totalCost || 0), 0),
-    totalExpenses: recentExpenses.reduce((sum, e) => sum + (e.amount || 0), 0),
+    totalExpenses: recentExpenses.reduce((sum, e) => sum + Math.round(e.amount * 100), 0) / 100,
   };
 
   // Ottieni informazioni utente dallo store

@@ -1,5 +1,6 @@
 
 // src/services/CarDataService.ts
+import { isDemoMode } from '../config/demoMode';
 interface CarBrand {
   id: number;
   name: string;
@@ -59,6 +60,7 @@ class CarDataService {
 
   // Ottieni tutte le marche usando NHTSA API (gratuita)
   async getBrands(): Promise<string[]> {
+    if (isDemoMode()) return this.fallbackBrands;
     try {
       const response = await fetch(`${this.freeApiUrl}/vehicles/GetMakesForVehicleType/car?format=json`);
       
@@ -95,6 +97,7 @@ class CarDataService {
 
   // Ottieni modelli per una marca specifica
   async getModelsForBrand(brand: string): Promise<string[]> {
+    if (isDemoMode()) return this.getFallbackModels(brand);
     try {
       const response = await fetch(
         `${this.freeApiUrl}/vehicles/GetModelsForMake/${encodeURIComponent(brand)}?format=json`

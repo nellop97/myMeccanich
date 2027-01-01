@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from './firebase';
 import { PartAnalysis } from '../types/inventory.types';
+import { isDemoMode } from '../config/demoMode';
 
 const MAX_LONG_SIDE = 1568;
 const JPEG_QUALITY = 0.8;
@@ -100,6 +101,9 @@ class PartAnalysisService {
     }
 
     async analyzePhoto(uri: string): Promise<PartAnalysis> {
+        if (isDemoMode()) {
+            throw new PartAnalysisError('unavailable', 'Analisi remota disabilitata nella modalità di collaudo locale.');
+        }
         const imageBase64 = await prepareImage(uri);
 
         const analyzePartPhoto = httpsCallable<AnalyzePartPhotoRequest, PartAnalysis>(

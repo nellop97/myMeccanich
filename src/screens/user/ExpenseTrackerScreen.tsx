@@ -1,52 +1,37 @@
 // src/screens/user/ExpenseTrackerScreen.tsx
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  SafeAreaView,
-  ScrollView,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  FlatList,
-  TextInput,
-  Modal,
-  Dimensions,
-  Platform
+  SafeAreaView, ScrollView, View, Text, TouchableOpacity, StyleSheet,
+  StatusBar, FlatList, Modal, ActivityIndicator,
 } from 'react-native';
 import {
-  DollarSign,
-  TrendingUp,
-  TrendingDown,
-  Calendar,
-  Car,
-  Filter,
-  Plus,
-  Search,
-  PieChart,
-  BarChart3,
-  FileText,
-  Fuel,
-  Wrench,
-  Shield,
-  Navigation,
-  CreditCard,
-  Download,
-  ChevronRight
+  ArrowLeft, DollarSign, TrendingUp, TrendingDown, Car, Filter, Plus,
+  PieChart, FileText, Fuel, Wrench, Shield, Navigation, CreditCard,
 } from 'lucide-react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useStore } from '../../store';
-import { collection, getDocs, query, where } from 'firebase/firestore';
-import { useUserVehicles } from '../../hooks/useUserData';
-import { db } from '../../services/firebase';
+import { useExpenses } from '../../hooks/useExpenses';
+import { EXPENSE_CATEGORY_IDS, calculateExpenseStats, type ExpenseCategoryId, type NormalizedExpense } from '../../utils/expenseData';
+import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { LinearGradient } from 'expo-linear-gradient';
 
-const { width: screenWidth } = Dimensions.get('window');
+const CATEGORY_DETAILS = {
+  fuel: { name: 'Carburante', icon: Fuel, color: '#b45309' },
+  maintenance: { name: 'Manutenzione', icon: Wrench, color: '#2563eb' },
+  insurance: { name: 'Assicurazione', icon: Shield, color: '#047857' },
+  parking: { name: 'Parcheggio', icon: Car, color: '#7c3aed' },
+  toll: { name: 'Pedaggi', icon: Navigation, color: '#dc2626' },
+  washing: { name: 'Lavaggio', icon: Car, color: '#2563eb' },
+  fines: { name: 'Multe', icon: FileText, color: '#dc2626' },
+  accessories: { name: 'Accessori', icon: Wrench, color: '#047857' },
+  registration: { name: 'Bollo/Tasse', icon: FileText, color: '#b45309' },
+  other: { name: 'Altro', icon: CreditCard, color: '#64748b' },
+} as const;
 
 interface ExpenseCategory {
-  id: string;
+  id: ExpenseCategoryId;
   name: string;
-  icon: any;
+  icon: typeof CreditCard;
   color: string;
   total: number;
   percentage: number;
@@ -55,12 +40,15 @@ interface ExpenseCategory {
 const ExpenseTrackerScreen = () => {
   const navigation = useNavigation();
   const { darkMode } = useStore();
-  const { vehicles: cars } = useUserVehicles();
-  const [storedExpenses, setStoredExpenses] = useState<any[]>([]);
+  const route = useRoute<RouteProp<RootStackParamList, 'ExpenseTracker' | 'CarExpenses'>>();
+  const { vehicles: cars, expenses: storedExpenses, status, excludedCount, reload } = useExpenses();
+  const isVehicleScreen = route.name === 'CarExpenses';
+  const fixedVehicle = isVehicleScreen ? route.params?.carId : undefined;
   
   const [selectedPeriod, setSelectedPeriod] = useState<'month' | 'year' | 'all'>('month');
-  const [selectedCar, setSelectedCar] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCar, setSelectedCar] = useState<string | null>(route.params?.carId ?? null);
+  const vehicleFilter = fixedVehicle ?? selectedCar;
+  const [choosingExpenseVehicle, setChoosingExpenseVehicle] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'stats'>('stats');
 
@@ -82,185 +70,77 @@ const ExpenseTrackerScreen = () => {
     other: '#6b7280',
   };
 
-  useEffect(() => {
-    let active = true;
-
-    Promise.all(
-      cars.map(async (car) => {
-        const snapshot = await getDocs(query(collection(db, 'expenses'), where('vehicleId', '==', car.id)));
-        return snapshot.docs.map((item) => {
-          const data = item.data();
-          return { id: item.id, ...data, date: data.date?.toDate?.() ?? data.date, vehicleId: car.id };
-        });
-      })
-    )
-      .then((results) => {
-        if (active) setStoredExpenses(results.flat());
-      })
-      .catch((error) => console.error('Errore caricamento spese:', error));
-
-    return () => {
-      active = false;
-    };
-  }, [cars]);
-
-  // Calcola le statistiche delle spese
   const expenseStats = useMemo(() => {
-    let allExpenses: any[] = [];
-    
-    // Raccogli tutte le spese dai veicoli
-    const filteredCars = selectedCar 
-      ? cars.filter(car => car.id === selectedCar)
-      : cars;
-    
-    filteredCars.forEach(car => {
-      storedExpenses
-        .filter(expense => expense.vehicleId === car.id)
-        .forEach(expense => {
-          allExpenses.push({
-            ...expense,
-            carId: car.id,
-            carName: `${car.make} ${car.model}`
-          });
-        });
-    });
+    const stats = calculateExpenseStats(storedExpenses, vehicleFilter, selectedPeriod);
+    const categories: ExpenseCategory[] = EXPENSE_CATEGORY_IDS.map(id => ({
+      id,
+      ...CATEGORY_DETAILS[id],
+      total: stats.categoryTotals[id],
+      percentage: stats.totalCents > 0 ? stats.categoryTotals[id] / stats.totalCents * 100 : 0,
+    })).sort((a, b) => b.total - a.total);
 
-    // Filtra per periodo
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfYear = new Date(now.getFullYear(), 0, 1);
-    
-    if (selectedPeriod === 'month') {
-      allExpenses = allExpenses.filter(exp => 
-        new Date(exp.date) >= startOfMonth
-      );
-    } else if (selectedPeriod === 'year') {
-      allExpenses = allExpenses.filter(exp => 
-        new Date(exp.date) >= startOfYear
-      );
-    }
+    return { ...stats, categories };
+  }, [storedExpenses, vehicleFilter, selectedPeriod]);
 
-    // Calcola totali per categoria
-    const categoryTotals: Record<string, number> = {
-      fuel: 0,
-      maintenance: 0,
-      insurance: 0,
-      parking: 0,
-      toll: 0,
-      other: 0
-    };
+  const formatCurrency = (cents: number) =>
+    new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 
-    allExpenses.forEach(expense => {
-      categoryTotals[expense.category] += expense.amount;
-    });
+  const formatDate = (date: Date) => date.toLocaleDateString('it-IT', {
+    day: '2-digit', month: 'short', year: 'numeric',
+  });
 
-    const totalExpenses = Object.values(categoryTotals).reduce((sum, val) => sum + val, 0);
-
-    // Prepara dati categorie
-    const categories: ExpenseCategory[] = [
-      {
-        id: 'fuel',
-        name: 'Carburante',
-        icon: Fuel,
-        color: theme.fuel,
-        total: categoryTotals.fuel,
-        percentage: totalExpenses > 0 ? (categoryTotals.fuel / totalExpenses) * 100 : 0
-      },
-      {
-        id: 'maintenance',
-        name: 'Manutenzione',
-        icon: Wrench,
-        color: theme.maintenance,
-        total: categoryTotals.maintenance,
-        percentage: totalExpenses > 0 ? (categoryTotals.maintenance / totalExpenses) * 100 : 0
-      },
-      {
-        id: 'insurance',
-        name: 'Assicurazione',
-        icon: Shield,
-        color: theme.insurance,
-        total: categoryTotals.insurance,
-        percentage: totalExpenses > 0 ? (categoryTotals.insurance / totalExpenses) * 100 : 0
-      },
-      {
-        id: 'parking',
-        name: 'Parcheggio',
-        icon: Car,
-        color: theme.parking,
-        total: categoryTotals.parking,
-        percentage: totalExpenses > 0 ? (categoryTotals.parking / totalExpenses) * 100 : 0
-      },
-      {
-        id: 'toll',
-        name: 'Pedaggi',
-        icon: Navigation,
-        color: theme.toll,
-        total: categoryTotals.toll,
-        percentage: totalExpenses > 0 ? (categoryTotals.toll / totalExpenses) * 100 : 0
-      },
-      {
-        id: 'other',
-        name: 'Altro',
-        icon: CreditCard,
-        color: theme.other,
-        total: categoryTotals.other,
-        percentage: totalExpenses > 0 ? (categoryTotals.other / totalExpenses) * 100 : 0
-      }
-    ];
-
-    // Calcola variazione rispetto al periodo precedente
-    let previousPeriodTotal = 0;
-    let previousExpenses = [];
-    
-    if (selectedPeriod === 'month') {
-      const startOfPrevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const endOfPrevMonth = new Date(now.getFullYear(), now.getMonth(), 0);
-      previousExpenses = allExpenses.filter(exp => {
-        const date = new Date(exp.date);
-        return date >= startOfPrevMonth && date <= endOfPrevMonth;
-      });
-    }
-    
-    previousPeriodTotal = previousExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-    const variation = previousPeriodTotal > 0 
-      ? ((totalExpenses - previousPeriodTotal) / previousPeriodTotal) * 100
-      : 0;
-
-    return {
-      total: totalExpenses,
-      categories: categories.sort((a, b) => b.total - a.total),
-      expenses: allExpenses.sort((a, b) => 
-        new Date(b.date).getTime() - new Date(a.date).getTime()
-      ),
-      variation,
-      averagePerCar: filteredCars.length > 0 ? totalExpenses / filteredCars.length : 0
-    };
-  }, [cars, storedExpenses, selectedCar, selectedPeriod]);
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('it-IT', {
-      style: 'currency',
-      currency: 'EUR'
-    }).format(amount);
+  const vehicleName = (id: string) => {
+    const car = cars.find(item => item.id === id);
+    return car ? [car.make, car.model].filter(Boolean).join(' ') || 'Veicolo' : 'Veicolo non disponibile';
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('it-IT', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    });
+  const addExpense = () => {
+    const carId = vehicleFilter ?? (cars.length === 1 ? cars[0].id : null);
+    if (carId && cars.some(car => car.id === carId)) {
+      navigation.navigate('AddExpense', { carId });
+    } else if (!isVehicleScreen && cars.length > 0) {
+      setChoosingExpenseVehicle(true);
+      setShowFilterModal(true);
+    }
   };
+
+  const canAdd = cars.length > 0 && (!isVehicleScreen || !!fixedVehicle && cars.some(car => car.id === fixedVehicle));
+  const header = (showAdd: boolean) => (
+    <View style={[styles.header, { borderBottomColor: theme.border }]}>
+      <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}
+        accessibilityRole="button" accessibilityLabel="Torna indietro">
+        <ArrowLeft size={24} color={theme.text} />
+      </TouchableOpacity>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.title, { color: theme.text }]}>{isVehicleScreen ? 'Spese veicolo' : 'Gestione spese'}</Text>
+        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+          {fixedVehicle && status === 'ready' ? vehicleName(fixedVehicle) : 'Monitora le tue spese auto'}
+        </Text>
+      </View>
+      {showAdd && canAdd && (
+        <TouchableOpacity style={[styles.addButton, { backgroundColor: theme.accent }]}
+          onPress={addExpense} accessibilityRole="button" accessibilityLabel="Aggiungi spesa">
+          <Plus size={24} color="#ffffff" />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
+  const emptyExpenses = (
+    <View style={styles.emptyState}>
+      <DollarSign size={48} color={theme.textSecondary} />
+      <Text style={[styles.emptyTitle, { color: theme.text }]}>Nessuna spesa nel periodo</Text>
+      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
+        {isVehicleScreen ? 'Cambia periodo oppure registra una nuova spesa.' : 'Cambia il periodo o il veicolo, oppure registra una nuova spesa.'}
+      </Text>
+    </View>
+  );
 
   const renderCategoryCard = (category: ExpenseCategory) => {
     const Icon = category.icon;
     
     return (
-      <TouchableOpacity
-        key={category.id}
-        style={[styles.categoryCard, { backgroundColor: theme.cardBackground }]}
-        activeOpacity={0.8}
-      >
+      <View key={category.id} style={[styles.categoryCard, { backgroundColor: theme.cardBackground }]}>
         <View style={[styles.categoryIcon, { backgroundColor: category.color + '20' }]}>
           <Icon size={24} color={category.color} />
         </View>
@@ -290,21 +170,17 @@ const ExpenseTrackerScreen = () => {
             />
           </View>
         </View>
-      </TouchableOpacity>
+      </View>
     );
   };
 
-  const renderExpenseItem = ({ item }: { item: any }) => {
+  const renderExpenseItem = ({ item }: { item: NormalizedExpense }) => {
     const categoryConfig = expenseStats.categories.find(cat => cat.id === item.category);
     const Icon = categoryConfig?.icon || CreditCard;
     const color = categoryConfig?.color || theme.textSecondary;
     
-    return (
-      <TouchableOpacity
-        style={[styles.expenseItem, { backgroundColor: theme.cardBackground }]}
-        onPress={() => navigation.navigate('CarExpenses', { carId: item.carId })}
-        activeOpacity={0.8}
-      >
+    const content = (
+      <View style={[styles.expenseItem, { backgroundColor: theme.cardBackground }]}>
         <View style={[styles.expenseIcon, { backgroundColor: color + '20' }]}>
           <Icon size={20} color={color} />
         </View>
@@ -314,16 +190,53 @@ const ExpenseTrackerScreen = () => {
             {item.description}
           </Text>
           <Text style={[styles.expenseCar, { color: theme.textSecondary }]}>
-            {item.carName} • {formatDate(item.date)}
+            {vehicleName(item.vehicleId)} • {formatDate(item.date)}
           </Text>
         </View>
         
         <Text style={[styles.expenseAmount, { color: theme.text }]}>
-          {formatCurrency(item.amount)}
+          {formatCurrency(item.amountCents)}
         </Text>
+      </View>
+    );
+    return isVehicleScreen ? content : (
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`Spese del veicolo: ${vehicleName(item.vehicleId)}`}
+        onPress={() => navigation.navigate('CarExpenses', { carId: item.vehicleId })}
+      >
+        {content}
       </TouchableOpacity>
     );
   };
+
+  if (status !== 'ready' || isVehicleScreen && !fixedVehicle) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+        {header(false)}
+        <View style={styles.emptyState}>
+          {status === 'loading' && (!isVehicleScreen || fixedVehicle) ? (
+            <>
+              <ActivityIndicator size="large" color={theme.accent} />
+              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Caricamento spese...</Text>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                {isVehicleScreen && !fixedVehicle ? 'Veicolo non specificato' :
+                  status === 'signedOut' ? 'Accedi per visualizzare le spese' : 'Impossibile caricare le spese'}
+              </Text>
+              {status === 'error' && (
+                <TouchableOpacity onPress={reload} style={styles.retryButton} accessibilityRole="button">
+                  <Text style={{ color: theme.accent, fontWeight: '600' }}>Riprova</Text>
+                </TouchableOpacity>
+              )}
+            </>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -332,24 +245,12 @@ const ExpenseTrackerScreen = () => {
         backgroundColor={theme.background}
       />
 
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <View>
-          <Text style={[styles.title, { color: theme.text }]}>Gestione Spese</Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Monitora le tue spese auto
-          </Text>
-        </View>
-        <TouchableOpacity
-          style={[styles.addButton, { backgroundColor: theme.accent }]}
-          onPress={() => {
-            const carId = selectedCar ?? cars[0]?.id;
-            if (carId) navigation.navigate('AddExpense', { carId });
-          }}
-        >
-          <Plus size={24} color="#ffffff" />
-        </TouchableOpacity>
-      </View>
+      {header(true)}
+      {excludedCount > 0 && (
+        <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: theme.textSecondary }]}>
+          Totali parziali: {excludedCount} spese con dati non validi escluse.
+        </Text>
+      )}
 
       {/* Period Selector */}
       <View style={styles.periodSelector}>
@@ -361,6 +262,7 @@ const ExpenseTrackerScreen = () => {
               selectedPeriod === period && { backgroundColor: theme.accent }
             ]}
             onPress={() => setSelectedPeriod(period)}
+            accessibilityRole="button" accessibilityState={{ selected: selectedPeriod === period }}
           >
             <Text style={[
               styles.periodButtonText,
@@ -383,23 +285,21 @@ const ExpenseTrackerScreen = () => {
           <View style={styles.summaryContent}>
             <Text style={styles.summaryLabel}>Totale Spese</Text>
             <Text style={styles.summaryAmount}>
-              {formatCurrency(expenseStats.total)}
+              {formatCurrency(expenseStats.totalCents)}
             </Text>
             <View style={styles.summaryStats}>
-              <View style={styles.summaryStat}>
-                {expenseStats.variation > 0 ? (
-                  <TrendingUp size={16} color="#ffffff" />
-                ) : (
-                  <TrendingDown size={16} color="#ffffff" />
-                )}
-                <Text style={styles.summaryStatText}>
-                  {expenseStats.variation > 0 ? '+' : ''}{expenseStats.variation.toFixed(1)}%
-                </Text>
-              </View>
+              {expenseStats.variation !== null && (
+                <View style={styles.summaryStat}>
+                  {expenseStats.variation >= 0 ? <TrendingUp size={16} color="#ffffff" /> : <TrendingDown size={16} color="#ffffff" />}
+                  <Text style={styles.summaryStatText}>
+                    {expenseStats.variation > 0 ? '+' : ''}{expenseStats.variation.toFixed(1)}% vs periodo prec.
+                  </Text>
+                </View>
+              )}
               <View style={styles.summaryStat}>
                 <Car size={16} color="#ffffff" />
                 <Text style={styles.summaryStatText}>
-                  {formatCurrency(expenseStats.averagePerCar)}/auto
+                  {formatCurrency(expenseStats.averagePerVehicleCents)}/auto con spese
                 </Text>
               </View>
             </View>
@@ -409,15 +309,18 @@ const ExpenseTrackerScreen = () => {
 
       {/* Filter Bar */}
       <View style={styles.filterBar}>
-        <TouchableOpacity
-          style={[styles.filterButton, { backgroundColor: theme.cardBackground }]}
-          onPress={() => setShowFilterModal(true)}
-        >
-          <Filter size={18} color={theme.text} />
-          <Text style={[styles.filterButtonText, { color: theme.text }]}>
-            {selectedCar ? cars.find(c => c.id === selectedCar)?.model : 'Tutti i veicoli'}
-          </Text>
-        </TouchableOpacity>
+        {isVehicleScreen ? <Text style={{ color: theme.textSecondary, flex: 1 }}>Veicolo selezionato</Text> : (
+          <TouchableOpacity
+            style={[styles.filterButton, { backgroundColor: theme.cardBackground }]}
+            onPress={() => { setChoosingExpenseVehicle(false); setShowFilterModal(true); }}
+            accessibilityRole="button" accessibilityLabel="Filtra per veicolo"
+          >
+            <Filter size={18} color={theme.text} />
+            <Text style={[styles.filterButtonText, { color: theme.text }]}>
+              {selectedCar ? vehicleName(selectedCar) : 'Tutti i veicoli'}
+            </Text>
+          </TouchableOpacity>
+        )}
         
         <View style={styles.viewToggle}>
           <TouchableOpacity
@@ -426,6 +329,7 @@ const ExpenseTrackerScreen = () => {
               viewMode === 'stats' && { backgroundColor: theme.accent }
             ]}
             onPress={() => setViewMode('stats')}
+            accessibilityRole="button" accessibilityLabel="Statistiche" accessibilityState={{ selected: viewMode === 'stats' }}
           >
             <PieChart size={18} color={viewMode === 'stats' ? '#ffffff' : theme.textSecondary} />
           </TouchableOpacity>
@@ -435,20 +339,21 @@ const ExpenseTrackerScreen = () => {
               viewMode === 'list' && { backgroundColor: theme.accent }
             ]}
             onPress={() => setViewMode('list')}
+            accessibilityRole="button" accessibilityLabel="Elenco spese" accessibilityState={{ selected: viewMode === 'list' }}
           >
             <FileText size={18} color={viewMode === 'list' ? '#ffffff' : theme.textSecondary} />
           </TouchableOpacity>
         </View>
       </View>
 
-      {viewMode === 'stats' ? (
+      {expenseStats.expenses.length === 0 ? emptyExpenses : viewMode === 'stats' ? (
         /* Statistics View */
         <ScrollView showsVerticalScrollIndicator={false}>
           <View style={styles.categoriesSection}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               Spese per Categoria
             </Text>
-            {expenseStats.categories.map(renderCategoryCard)}
+            {expenseStats.categories.filter(category => category.total > 0).map(renderCategoryCard)}
           </View>
 
           {/* Recent Expenses */}
@@ -463,49 +368,29 @@ const ExpenseTrackerScreen = () => {
                 </Text>
               </TouchableOpacity>
             </View>
-            {expenseStats.expenses.slice(0, 5).map((expense, index) => (
-              <View key={expense.id || index}>
+            {expenseStats.expenses.slice(0, 5).map(expense => (
+              <View key={expense.id}>
                 {renderExpenseItem({ item: expense })}
               </View>
             ))}
           </View>
 
-          {/* Export Button */}
-          <TouchableOpacity
-            style={[styles.exportButton, { backgroundColor: theme.cardBackground }]}
-            activeOpacity={0.8}
-          >
-            <Download size={20} color={theme.accent} />
-            <Text style={[styles.exportButtonText, { color: theme.accent }]}>
-              Esporta Report Spese
-            </Text>
-          </TouchableOpacity>
         </ScrollView>
       ) : (
         /* List View */
         <FlatList
           data={expenseStats.expenses}
           renderItem={renderExpenseItem}
-          keyExtractor={(item, index) => item.id || index.toString()}
+          keyExtractor={item => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <DollarSign size={64} color={theme.textSecondary} />
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                Nessuna spesa registrata
-              </Text>
-              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                Aggiungi la prima spesa per iniziare a monitorare i costi
-              </Text>
-            </View>
-          }
+          ListEmptyComponent={emptyExpenses}
         />
       )}
 
       {/* Filter Modal */}
       <Modal
-        visible={showFilterModal}
+        visible={showFilterModal && !isVehicleScreen}
         transparent
         animationType="slide"
         onRequestClose={() => setShowFilterModal(false)}
@@ -521,10 +406,11 @@ const ExpenseTrackerScreen = () => {
           >
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
-                Filtra per veicolo
+                {choosingExpenseVehicle ? 'Scegli il veicolo' : 'Filtra per veicolo'}
               </Text>
             </View>
             
+            {!choosingExpenseVehicle && (
             <TouchableOpacity
               style={[
                 styles.filterOption,
@@ -543,6 +429,7 @@ const ExpenseTrackerScreen = () => {
               </Text>
             </TouchableOpacity>
             
+            )}
             {cars.map(car => (
               <TouchableOpacity
                 key={car.id}
@@ -551,8 +438,9 @@ const ExpenseTrackerScreen = () => {
                   selectedCar === car.id && { backgroundColor: theme.accent + '20' }
                 ]}
                 onPress={() => {
-                  setSelectedCar(car.id);
                   setShowFilterModal(false);
+                  if (choosingExpenseVehicle) navigation.navigate('AddExpense', { carId: car.id });
+                  else setSelectedCar(car.id);
                 }}
               >
                 <Car size={20} color={selectedCar === car.id ? theme.accent : theme.textSecondary} />
@@ -560,7 +448,7 @@ const ExpenseTrackerScreen = () => {
                   styles.filterOptionText,
                   { color: selectedCar === car.id ? theme.accent : theme.text }
                 ]}>
-                  {car.make} {car.model} - {car.licensePlate}
+                  {vehicleName(car.id)}{car.licensePlate ? ` - ${car.licensePlate}` : ''}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -579,12 +467,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
   },
+  backButton: {
+    width: 48, height: 48, alignItems: 'center', justifyContent: 'center',
+  },
+  retryButton: {
+    minHeight: 48, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center',
+  },
+  notice: { paddingHorizontal: 20, paddingTop: 12, fontSize: 14 },
   title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: 'bold',
   },
   subtitle: {
@@ -648,7 +544,9 @@ const styles = StyleSheet.create({
   },
   summaryStats: {
     flexDirection: 'row',
-    gap: 24,
+    gap: 12,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     marginTop: 8,
   },
   summaryStat: {
@@ -798,24 +696,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  exportButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginHorizontal: 20,
-    marginBottom: 20,
-    paddingVertical: 14,
-    borderRadius: 12,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-  },
-  exportButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
   listContent: {
     padding: 20,
   },
@@ -826,6 +706,8 @@ const styles = StyleSheet.create({
     paddingVertical: 80,
   },
   emptyTitle: {
+    textAlign: 'center',
+    paddingHorizontal: 20,
     fontSize: 20,
     fontWeight: '600',
     marginTop: 16,
