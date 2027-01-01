@@ -192,7 +192,7 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 ### Avanzamento locale 1 gennaio 2027 — smoke browser A3
 
 - A3 è stato implementato in questa copia di lavoro: Playwright avvia Expo Web demo con gli emulatori Auth/Firestore/Storage e controlla i viewport 375/1280 px, il banner, il form, il rifiuto di email non sintetiche, l'errore offline e l'assenza di richieste non loopback. Il pulsante di accesso espone ora ruolo e nome accessibile; l'errore di login resta visibile nel form oltre al toast.
-- Esito locale: **2/2 smoke browser verdi**, **47/47 test applicativi verdi**, typecheck PASS, lint **0 errori / 357 warning**. La [draft PR #34](https://github.com/nellop97/myMeccanich/pull/34) contiene A3 sullo SHA `6996caf43e0fac15c4d34dc5e56a469197febd47`, base `main` `0b27a3900b4ecb8706790b12f056645f1a494c9f`. La CI remota è stata avviata; review indipendente e integrazione restano pendenti. A3 è **In review**.
+- Esito locale: **2/2 smoke browser verdi**, **47/47 test applicativi verdi**, typecheck PASS, lint **0 errori / 357 warning**. La [draft PR #34](https://github.com/nellop97/myMeccanich/pull/34) contiene A3 sullo SHA `6996caf43e0fac15c4d34dc5e56a469197febd47`, base `main` `0b27a3900b4ecb8706790b12f056645f1a494c9f`. La [CI remota 53193038992](https://github.com/nellop97/myMeccanich/actions/runs/53193038992) è verde, incluso lo step smoke browser. Review indipendente e integrazione restano pendenti. A3 è **In review**.
 - La cartella locale è un archivio senza `.git`; la pubblicazione è avvenuta tramite il repository GitHub collegato. A4 resta da eseguire da Nello con la guida `docs/AMBIENTE_TEST.md`; nessun collaudo nativo o deploy è attestato.
 
 ### Avanzamento locale 1 gennaio 2027 — inventario B1
