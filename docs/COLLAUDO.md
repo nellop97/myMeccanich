@@ -35,7 +35,9 @@ Se il ramo non esiste ancora in locale, sostituire `git switch peppe/test-ready`
 
 ### Veicoli e spese
 
-- [ ] Creazione veicolo di prova: un solo veicolo nuovo nell'elenco; l'azione modifica ancora incompleta non deve creare duplicati.
+- [ ] Creazione veicolo di prova: un solo veicolo nuovo nell'elenco.
+- [ ] Modifica marca, modello e anno: il veicolo mantiene lo stesso identificativo e i documenti collegati; targa in sola lettura. Nessun duplicato.
+- [ ] Annullamento, valori non validi, salvataggio senza modifiche, accesso con un altro account e modifica simultanea: nessuna scrittura indesiderata.
 - [ ] Registra una spesa di prova di 12,50 EUR; l'importo salvato e il totale devono essere 12,50 EUR, non 12 EUR.
 - [ ] Aggiungi una seconda spesa di 0,10 EUR nella stessa categoria e periodo: il totale di queste due spese deve essere 12,60 EUR (in aggiunta a eventuali dati di prova precedenti).
 - [ ] Ritorno alla schermata spese dopo salvataggio: lista aggiornata e filtro per veicolo corretto.
