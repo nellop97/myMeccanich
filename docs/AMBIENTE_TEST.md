@@ -93,7 +93,10 @@ npm run lint
 npm test
 npm run smoke:demo:emulated
 npm run build:web:demo
+npm run test:browser:demo
 ```
+
+Lo smoke browser richiede Chromium di Playwright (`npx playwright install chromium`), oltre alle dipendenze in `tests/firestore-rules`. Avvia da solo gli emulatori e l'app Web demo; verifica a 375 e 1280 px il banner, il form di accesso, il rifiuto di email non sintetiche, l'errore di rete offline e l'assenza di richieste esterne. Non sostituisce il collaudo funzionale manuale né le prove native.
 
 Per testare le regole Firestore con il relativo emulator setup:
 
