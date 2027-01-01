@@ -197,6 +197,6 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 
 ### Avanzamento locale 1 gennaio 2027 — inventario B1
 
-- Creato [l'inventario dei contratti dati](CONTRATTI_DATI.md): mappa collezioni, alias UID/email e `vehicleId/carId`, matrice accessi, query/indici da verificare e path Storage osservati. B1 è **In sviluppo**: analisi statica completata, verifiche query A/B/officina/guest con emulatori e decisioni sui DTO ancora da fare.
+- Creato [l'inventario dei contratti dati](CONTRATTI_DATI.md) nella [draft PR #35](https://github.com/nellop97/myMeccanich/pull/35): mappa collezioni, alias UID/email e `vehicleId/carId`, matrice accessi, query/indici da verificare e path Storage osservati. B1 è **In sviluppo**: analisi statica completata, verifiche query A/B/officina/guest con emulatori e decisioni sui DTO ancora da fare.
 - Rilievi prioritari per B2/B3: `users` consente list a ogni autenticato con `limit <= 20` e get a ogni meccanico; il proprietario può aggiornare `userType`. `vehicles` consente read a ogni autenticato. `invoice_templates` ha caller senza regole esplicite. Storage demo è permissivo per account sintetici e non è una policy di produzione. Questi punti richiedono PR separate e test emulatori prima di modificare le regole.
 - Ordine operativo: verificare CI e review indipendente di A3 sullo SHA esatto; completare B1 con prove query su fixture; preparare B2 privacy profili e B3 policy Storage; consegnare A4 solo da un ramo demo verificato. Il merge storico su `main` non attesta G1 o G4.
