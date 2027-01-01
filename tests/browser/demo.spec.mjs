@@ -25,7 +25,7 @@ for (const width of [375, 1280]) {
     await page.locator('input[type="email"]').fill('persona@example.invalid');
     await page.route('http://127.0.0.1:9099/**', route => route.abort('internetdisconnected'));
     await page.getByRole('button', { name: 'Accedi', exact: true }).click();
-    await expect(page.getByText('Errore di connessione. Verifica la tua rete.')).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Errore di connessione. Verifica la tua rete.' })).toBeVisible();
     await expect(page.getByText('Bentornato!')).toBeVisible();
     expect(externalRequests).toEqual([]);
   });
