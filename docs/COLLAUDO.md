@@ -45,6 +45,13 @@ Se il ramo non esiste ancora in locale, sostituire `git switch peppe/test-ready`
 - [ ] Filtri mese/anno/tutto e veicolo, riepilogo categorie, lista/statistiche e stato vuoto; nessun dato simulato.
 - [ ] Con due account dedicati, una spesa dell'account A non appare dopo il login dell'account B.
 
+### Prenotazioni e interventi
+
+- [ ] Con un veicolo attivo del proprietario A, crea una richiesta presso l’officina di prova; l’account B non deve poterla consultare o modificarla.
+- [ ] L’officina associata può leggere e rispondere, proporre date e gestire le proprie richieste; il proprietario può accettare o rifiutare una proposta, annullare prima dei lavori e confermare il ritiro quando il veicolo è pronto.
+- [ ] Verifica i messaggi, l’aggiornamento della lista e lo storico dopo logout/login. L’identificativo della richiesta e i collegamenti al veicolo/officina non devono cambiare.
+- [ ] Ripeti con un veicolo inattivo o in trasferimento: non deve essere possibile creare una nuova richiesta. Usare soltanto dati sintetici.
+
 ### Navigazione e layout
 
 - [ ] Web: larghezze indicative 375, 768, 1024 e 1440 px, zoom browser e tastiera.
