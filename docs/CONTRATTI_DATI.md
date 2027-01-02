@@ -1,6 +1,8 @@
 # B1 — inventario dei dati e dei permessi
 
-**Stato:** analisi statica della copia locale, 1 gennaio 2027. Non è una validazione delle regole in produzione. Fonti: `scripts/firebase.rules`, `storage.demo.rules`, `src/types/database.types.ts`, servizi, hook e store. Usare solo fixture sintetiche per le verifiche successive.
+**Stato:** inventario aggiornato il 2 gennaio 2027 con prove locali su emulatori. Non è una validazione delle regole in produzione. Fonti: `scripts/firebase.rules`, `storage.demo.rules`, `src/types/database.types.ts`, servizi, hook e store. Usare solo fixture sintetiche.
+
+Approfondimenti B1: [DTO proposti](CONTRATTI_DTO.md), [query, indici e matrice accessi](QUERY_E_INDICI.md), audit riproducibile in `tests/firestore-rules/data-contract-audit.mjs` (comando e limiti nel README della suite). I DTO sono proposte per B2–B6, non schemi già applicati ai documenti.
 
 ## Mappa delle collezioni
 
@@ -53,7 +55,8 @@ Legenda: O = proprietario del documento/veicolo, M = meccanico partecipante/prop
 | `expenses`, `fuel_records` | R/W per `userId`, `ownerId` o veicolo | secondo ownership | secondo ownership | — | Gli alias ampliano l'accesso; verificare il proprietario attuale dopo trasferimento. |
 | `documents` | R/W | R se `sharedWith` | R se `sharedWith` | — | Il buyer email può update/delete durante trasferimento; Storage usa regole separate. |
 | `customers`, `invoices` | get/list condizionati | R/W per `workshopId` o `mechanicId` | — | — | Contengono dati privati/fiscali; leggere insieme ai caller `invoicingStore`. |
-| `inventory_items`, `inventory_movements` | — | R/W per UID officina | — | — | Quantità/costi interni; nessuna lettura cliente prevista. |
+| `inventory_items` | — | R/create/update per UID officina | — | — | Delete negato: le schede si archiviano. Quantità e costi sono interni. |
+| `inventory_movements` | — | R/create per UID officina | — | — | Registro di sola aggiunta; update/delete negati. Nessuna lettura cliente. |
 | `invoice_templates` | — | — | — | — | Nessuna regola esplicita, quindi deny implicito. |
 
 La matrice è una sintesi, non un'autorizzazione positiva per ogni combinazione: i predicati completi sono in `scripts/firebase.rules`. I guest non hanno accesso alle collezioni elencate. Le regole di Storage demo ammettono qualsiasi account Auth `@example.invalid` su qualsiasi path entro 10 MiB: **sono solo per l'emulatore** e non equivalgono a una policy reale.
@@ -69,7 +72,7 @@ La matrice è una sintesi, non un'autorizzazione positiva per ogni combinazione:
 | `invoicingStore`, `useMechanicStats` | `invoices`, `customers`, `workshopCars`, `appointments` per officina/meccanico | Alias UID officina, dataset grandi, permessi `get`/`list`. |
 | `InventoryService` | `inventory_items` e movimenti per `workshopId` | Indici, quantità concorrenti e isolamento dei costi. |
 
-`firestore.indexes.json` è la base versionata degli indici. Prima di dichiarare B1 concluso, eseguire le query chiave negli emulatori con utenti A/B/officina e registrare indici mancanti: una lettura statica non ne dimostra l'esecuzione.
+`firestore.indexes.json` è la base versionata degli indici. L'audit B1 esegue **39 letture/query** su Firestore Emulator con proprietari A/B, officina e guest. Conferma permessi ampi su `users` e `vehicles`, `permission-denied` per ricerca email senza `limit`, preventivi officina filtrati solo per `workshopId` e `invoice_templates`; verifica anche query rappresentative di prenotazioni, manutenzioni, promemoria, spese, fatture e magazzino. L'emulatore non dimostra l'installazione degli indici in un progetto distribuito né copre ogni variante di filtro, dati legacy o dataset grandi. I candidati indici e i caller da correggere sono in [QUERY_E_INDICI.md](QUERY_E_INDICI.md).
 
 ## Storage: path osservati
 
@@ -86,6 +89,6 @@ Altri path possono essere costruiti dinamicamente da `UploadService` (`options.p
 
 ## Azioni verificabili successive
 
-1. **B2:** introdurre profilo pubblico/officina separato dai dati privati `users`, chiudere list/get indiscriminati e bloccare l'escalation di `userType`; test A/B/M/G e query reali nell'emulatore.
+1. **B2:** introdurre profilo pubblico/officina separato dai dati privati `users`, chiudere list/get indiscriminati e bloccare l'escalation di `userType`; adeguare i caller email senza `limit` e le query preventivi incompatibili con le regole; test A/B/M/G e query reali nell'emulatore.
 2. **B3:** definire schema dei path e matrice Storage con fixture, test di read/write/delete per owner, cliente, officina, altro utente e guest; includere URL tokenizzati e cleanup.
 3. **B4/B5:** rimuovere ownership via email solo dopo dry-run legacy, verificare trasferimenti e collegamenti booking/quote/intervento con transazioni e test concorrenza.
