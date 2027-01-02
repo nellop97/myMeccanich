@@ -163,7 +163,7 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 
 - [x] A1: recupero demo e fix cambio email/URI immagine, test e doc con npm 11.21.3.
 - [x] A2: pubblicazione draft, review esatta, integrazione demo e suite combinate.
-- [ ] A3: smoke UI browser in CI, correzioni emerse; ripetere sullo SHA integrato.
+- [x] A3: smoke UI browser in CI, correzioni emerse; ripetere sullo SHA integrato.
 - [ ] A4: consegnare collaudo web, poi simulatori nativi con limiti dichiarati; raccogliere bug.
 - [ ] B1: in parallelo alla stabilizzazione demo, inventario contratti dati e permessi (solo analisi e fixture); pianificare B2/B3.
 - [ ] B2/B3: PR circoscritte privacy profili e Storage/documenti, con copertura regressione e nessun deploy.
@@ -200,3 +200,16 @@ Stati da usare: **Da fare → In sviluppo → In review → Integrato → Collau
 - Creato [l'inventario dei contratti dati](CONTRATTI_DATI.md) nella [draft PR #35](https://github.com/nellop97/myMeccanich/pull/35): mappa collezioni, alias UID/email e `vehicleId/carId`, matrice accessi, query/indici da verificare e path Storage osservati. B1 è **In sviluppo**: analisi statica completata, verifiche query A/B/officina/guest con emulatori e decisioni sui DTO ancora da fare.
 - Rilievi prioritari per B2/B3: `users` consente list a ogni autenticato con `limit <= 20` e get a ogni meccanico; il proprietario può aggiornare `userType`. `vehicles` consente read a ogni autenticato. `invoice_templates` ha caller senza regole esplicite. Storage demo è permissivo per account sintetici e non è una policy di produzione. Questi punti richiedono PR separate e test emulatori prima di modificare le regole.
 - Ordine operativo: verificare CI e review indipendente di A3 sullo SHA esatto; completare B1 con prove query su fixture; preparare B2 privacy profili e B3 policy Storage; consegnare A4 solo da un ramo demo verificato. Il merge storico su `main` non attesta G1 o G4.
+
+### Avanzamento 2 gennaio 2027 — merge autorizzato A3 e B1
+
+- Dopo la verifica e l'autorizzazione esplicita dell'owner, la PR #34 è stata integrata su `main` con squash `f5974b7a020c307faa687bfcc20f2e088117d5e0`. La PR #35 è stata integrata con squash `5107880bc4a250be7b8bf8ed357e7090ba11732d`, ora HEAD di `main`. Le CI delle PR erano verdi sugli SHA indicati sopra.
+- A3 è **Integrato** per lo smoke Web automatico. La CI post-merge [53193890420](https://github.com/nellop97/myMeccanich/actions/runs/53193890420) aveva trovato un selettore ambiguo nel test offline; la [PR #36](https://github.com/nellop97/myMeccanich/pull/36) ha corretto il solo test ed è stata integrata con squash `8b2046b09fc5fd469834fafa64018a4c393143a3`. La [CI finale 53203099138](https://github.com/nellop97/myMeccanich/actions/runs/53203099138) su `main` è **SUCCESS**, incluso lo smoke browser. B1 ha l'inventario **Integrato**, ma il task resta **In sviluppo** per prove query con fixture e decisioni DTO. A4 e la costruzione/prova iOS/Android restano **Da fare**. Nessun deploy.
+- La cartella locale resta un archivio senza `.git`. Il checkpoint remoto immediato è registrato anche nella roadmap #22; questo paragrafo locale sarà da includere nel prossimo aggiornamento documentale versionato.
+
+### Avanzamento 2 gennaio 2027 — completamento candidato B1
+
+- Tre agenti hanno lavorato su scope distinti e svolto review incrociata: [contratti DTO proposti](CONTRATTI_DTO.md), [query/indici e matrice accessi](QUERY_E_INDICI.md), e audit Firestore riproducibile con **39 scenari** A/B/meccanico/guest e fixture esclusivamente sintetiche. Il [documento B1 principale](CONTRATTI_DATI.md) collega evidenze e limiti.
+- Verifica locale: `npm run audit:b1 --prefix tests/firestore-rules` **39/39**, suite regole `npm test --prefix tests/firestore-rules` **73/73**. L'audit distingue `permission-denied` da errori di indice/rete e richiede almeno una fixture restituita per le query funzionali autorizzate. Non asserisce come desiderati gli accessi troppo ampi attuali.
+- Rilievi riprodotti: profili completi e veicoli leggibili da altri autenticati, ricerche email senza `limit` negate, query preventivi officina per solo `workshopId` negata, `invoice_templates` negati. Sono input per B2/B3/B5, non correzioni già applicate. L'emulatore non certifica gli indici in produzione; restano varianti legacy, dataset grandi e Storage per task dedicati.
+- B1 è **In review** come inventario e contratto proposto. Per integrarlo servono PR, verifica CI e review sullo SHA pubblicato. A4 manuale resta separato; nessun deploy o migrazione reale.
