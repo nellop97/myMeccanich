@@ -23,6 +23,54 @@ eseguire i test contro un progetto Firebase reale. Il comando interno
 `npm run test:rules` si rifiuta di partire senza un emulatore esplicitamente
 configurato su loopback.
 
+## Audit B1 delle query e degli accessi
+
+Dal root del repository, dopo `npm ci --prefix tests/firestore-rules`:
+
+```bash
+npm run audit:b1 --prefix tests/firestore-rules
+```
+
+Il comando avvia soltanto l'emulatore Firestore su loopback e stampa un report JSON
+di 39 letture/query con fixture sintetiche: proprietario A, proprietario B,
+meccanico e guest. I casi funzionali essenziali e i rifiuti guest/estraneo sono
+verificati; gli accessi ampi sono **osservazioni**, non permessi da preservare.
+Le 20 query funzionali/negative aggiunte dopo il primo audit verificano
+esplicitamente `allowed`/`permission-denied`; un risultato inatteso fa fallire
+il comando. Le letture attese come consentite devono anche restituire almeno
+una fixture, così una query autorizzata ma vuota non è classificata come
+funzionante. Le fixture fattura usano `issueDate` nel formato `YYYY-MM-DD` e le
+spese usano `amount` in euro, come i writer attuali.
+Per `users` il report indica solo `privateFieldExposed` come booleano, senza
+stampare il valore sintetico. Errori diversi da `permission-denied` interrompono
+l'audit e non vengono classificati come accessi negati.
+
+Al checkpoint B1 del 2 gennaio 2027 l'audit ha osservato:
+
+- Il meccanico legge `users/{uid}` di un altro utente; utenti autenticati possono
+  elencare profili completi con `limit(20)` e leggere veicoli altrui. Sono rischi
+  per B2, non prove di privacy.
+- Le query di `UserSearchModal` con limite 20 funzionano; la ricerca email esatta
+  senza limite usata da `ProfileService` e `QuickAddCustomerModal` è negata dalle
+  regole attuali.
+- Le query prenotazioni dei partecipanti e la ricerca officine usate dai servizi
+  funzionano, anche con filtro per stato. L'altro proprietario e il guest non
+  leggono le prenotazioni.
+- Le query rappresentative di manutenzioni, promemoria e spese del proprietario
+  funzionano; altro proprietario e guest sono negati sulle fixture provate.
+- Le query fatture per `workshopId`/intervallo date del meccanico e per
+  `customerId` del cliente funzionano. Inventario e movimenti sono leggibili
+  dall'officina, mentre il proprietario/guest provati sono negati.
+- `QuoteService.getWorkshopQuotes` filtra solo `workshopId`: la regola quote
+  richiede invece `userId` o `mechanicId`, quindi la query officina è negata.
+  La query preventivi per `userId` funziona per il proprietario.
+- `invoice_templates` è negata anche al meccanico, poiché manca una regola
+  esplicita per la collezione.
+
+L'emulatore non dimostra l'esistenza degli indici nel progetto distribuito, né
+copre tutte le varianti di filtri, dataset grandi, Storage o dati legacy. Il
+report non usa account, targhe o documenti reali.
+
 ## Copertura di questa prima suite
 
 La suite verifica l'aggiornamento del documento veicolo durante un trasferimento
